@@ -1,0 +1,49 @@
+{
+  "transactions": [
+    {
+      "hash": "0xc2a00b483bd49c96820b9ca211fd61a8f08fc769bd6008cd0be00b1b2249a7a2",
+      "transactionType": "CALL",
+      "contractName": null,
+      "contractAddress": "0x743595326b8dbbff85885503aaba1515aa48a42b",
+      "function": "setCastingPaused(bool)",
+      "arguments": [
+        "false"
+      ],
+      "transaction": {
+        "from": "0x99f7b851371ed7f2ae5641c82bb4a61c30484791",
+        "to": "0x743595326b8dbbff85885503aaba1515aa48a42b",
+        "gas": "0xc4e6",
+        "value": "0x0",
+        "input": "0xaeb8dc830000000000000000000000000000000000000000000000000000000000000000",
+        "nonce": "0x161",
+        "chainId": "0x5202"
+      },
+      "additionalContracts": [],
+      "isFixedGasLimit": false
+    }
+  ],
+  "receipts": [
+    {
+      "status": "0x1",
+      "cumulativeGasUsed": "0x86a2",
+      "logs": [],
+      "logsBloom": "0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "type": "0x2",
+      "transactionHash": "0xc2a00b483bd49c96820b9ca211fd61a8f08fc769bd6008cd0be00b1b2249a7a2",
+      "transactionIndex": "0x0",
+      "blockHash": "0x92cdb992c82296854cc675369a63fc8dbd4efd405bcdc7496a796f78696ba883",
+      "blockNumber": "0x2a08ac3",
+      "gasUsed": "0x86a2",
+      "effectiveGasPrice": "0xf4247",
+      "from": "0x99f7b851371ed7f2ae5641c82bb4a61c30484791",
+      "to": "0x743595326b8dbbff85885503aaba1515aa48a42b",
+      "contractAddress": null
+    }
+  ],
+  "libraries": [],
+  "pending": [],
+  "returns": {},
+  "timestamp": 1796066437812,
+  "chain": 20994,
+  "commit": "0c215b8"
+}

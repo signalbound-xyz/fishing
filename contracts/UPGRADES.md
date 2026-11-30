@@ -475,8 +475,20 @@ was resumed right after. For a day no reel judge was attached and any bite was a
 `0x34F8D1a3372abb06F119daf8f6eca35590a2b12F` (deployed in block 43,687,889 on top of the fight verifier
 `0xFbF0C76B0A7ae5299237A1539De208ad38Ba193a`) was attached with the owner's go-ahead. Casting was paused for 28
 blocks (43,688,233 to 43,688,261) and no cast was in the water. From the next cast on a fish that bites is minted
-only for a recording of the fight that lands it ("The reel fight", steps 3 and 4). `forge script
-script/ReelJudge.s.sol --sig "status()" --rpc-url fluent_testnet` says what is attached now.
+only for a recording of the fight that lands it ("The reel fight", steps 3 and 4).
+
+**A gentler judge for rough water since 30 November 2026** (block 44,075,708): `ReelJudge`
+`0xb707de137DeddFaC56598Cd3088816F39D2D1888` (deployed in block 43,688,957, on the same fight verifier) replaced
+the first one at the owner's request. Rough water adds 1 to the difficulty of a fight, like choppy water, where
+the first judge had it add 2 (`tiers` `0x11111100` instead of `0x22122100`); calm water, the cap of 5 and the
+green band are the same. Casting was paused for 23 blocks (44,075,692 to 44,075,715) and no cast was in the
+water. The game was not upgraded. The page of commit `0c215b8` was published first: for a cast that has to be
+reeled in it reads these numbers from the attached judge, not from its build, so it played the right fight
+before and after the switch. A page loaded before that build plays rough-water fights one step harder than
+this judge replays them, and its recordings there mostly land nothing, until it is reloaded.
+
+`forge script script/ReelJudge.s.sol --sig "status()" --rpc-url fluent_testnet` says what is attached now. The
+first judge is still at its address and can be attached again by hand (`game.setReelJudge`) over still water.
 
 ```solidity
 mapping(uint256 => bool) internal isTrophy;  // appended after castingPaused: slot 29
@@ -536,7 +548,8 @@ cast gets and asks the `FightVerifier` the tournaments already use (2,018 bytes,
 tournaments were deployed) to replay the recording:
 
 - the fight's seed is `keccak256(castSeed)`: fixed by the cast, the same for every try;
-- its difficulty is the fish's rarity plus the water's tier (calm 0, choppy 1, rough 2), at most 5;
+- its difficulty is the fish's rarity plus what the judge adds for the water (`tiers`: calm 0, choppy 1, rough 1
+  since 30 November 2026, 2 under the first judge), at most 5;
 - its green band is 25% of the gauge plus 0.75 points per point of the rod's catch, between 15% and 37.5%: the
   band the page has always shown for that rod in that water (`test_everyRodGivesTheBandItPromises`).
 
@@ -606,7 +619,8 @@ sent, and reported as a fight, not a failure. A drain therefore waits up to 600 
 2. *The game.* The procedure above, steps 1–8 (pause, drain, upgrade with the new lens, record, resume, sync the
    client). After it the game is release 005 with no judge: nothing a player can notice, except that trophies are
    no longer bought. **Done on 25 November 2026** (see the top of this section).
-3. *The judge.* **Done on 26 November 2026** (`0x34F8D1a3372abb06F119daf8f6eca35590a2b12F`). Deploy it; nothing asks it yet:
+3. *The judge.* **Done on 26 November 2026** (`0x34F8D1a3372abb06F119daf8f6eca35590a2b12F`), and again on 30 November 2026 for the
+   gentler one (`0xb707de137DeddFaC56598Cd3088816F39D2D1888`). Deploy it; nothing asks it yet:
 
    ```bash
    forge script script/ReelJudge.s.sol --sig "deploy()" --rpc-url fluent_testnet --broadcast --private-key <key>
@@ -650,8 +664,13 @@ sent, and reported as a fight, not a failure. A drain therefore waits up to 600 
    From the next cast on any bite is a catch again. This is the rollback of the rule; it needs no upgrade. It is
    also a power of the owner's one key over the rule (see "Remaining risks").
 
-Another fight (softer rough water, a lower cap: `web/REEL_BALANCE.md`, section 9) is another judge: deploy it with
-other `tiers`, give the client the same numbers, and repeat step 4. The game is not upgraded for it.
+Another fight (a lower cap, other numbers for the waters: `web/REEL_BALANCE.md`, section 9) is another judge:
+change `GameSetup.LOCATION_TIERS` (and `fightTier` in `web/src/game/content.ts`, which the local game, the
+simulations and the page's check against the contracts use), regenerate the cast vectors (`WRITE_VECTORS=true
+forge test --match-contract VectorsTest`), deploy it, run `pnpm live:read` against it, publish the client, and
+repeat step 4. The game is not upgraded for it. This was done once, on 30 November 2026, to soften rough water.
+`deploy()` writes the new judge over the old one in `deployments/`; until `attach()` runs, `status()` warns that
+the game asks another judge than the file names.
 
 **Balance.** `web/REEL_BALANCE.md` (`pnpm sim:reel`) has what the rule does to landing rates, PEARL, XP and the
 time to open waters and buy tackle for three model players, and what is recommended. No economic parameter is

@@ -86,8 +86,8 @@ reel(recording)           the game works out the fish, asks the judge whether th
 ```
 
 - **Where the rule lives.** `ReelJudge` (a plain contract, 1,404 bytes, no owner, no storage) says which fight a
-  cast gets: the seed is `keccak256(castSeed)`, the difficulty is the fish's rarity plus the water's tier (at
-  most 5), the green band comes from the rod's catch, as the page has always shown it. The game holds one
+  cast gets: the seed is `keccak256(castSeed)`, the difficulty is the fish's rarity plus what the judge was deployed to add for
+  the water (calm 0, choppy 1, rough 1 as well since the judge of 30 November 2026; at most 5), the green band comes from the rod's catch, as the page has always shown it. The game holds one
   address, `reelJudge`, set by the owner over still water; zero means "any bite is a catch", the rule of every
   earlier release. Tuning the fight is another judge, not an upgrade of the game. The game itself had 989 bytes
   free; the fight took 577.

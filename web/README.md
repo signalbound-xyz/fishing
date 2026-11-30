@@ -24,7 +24,8 @@ on it, and settles afterwards. What a lost fight costs there depends on the game
 - **Up to release 004**, and on release 005 with no reel judge attached: a lost fight is a
   retry, each easier, and the third is hauled in. The fight is the floating-point one in `src/game/minigame.ts`
   and decides nothing.
-- **Release 005 with a reel judge attached** (Fluent Testnet since 26 November 2026): one fight per fish, in the integer machine the contract replays
+- **Release 005 with a reel judge attached** (Fluent Testnet since 26 November 2026; a gentler judge for rough
+  water since 30 November 2026): one fight per fish, in the integer machine the contract replays
   (`src/game/fight.ts`, the twin of `contracts/src/FightVerifier.sol`). The page records it and sends the
   recording with the settlement; a lost fight is sent too and the fish is gone, with nothing given for it. The
   page shows the rule before the cast, counts down before the fight starts, and plays no fish twice: the fight of
@@ -32,7 +33,11 @@ on it, and settles afterwards. What a lost fight costs there depends on the game
   to a lost fish, not to a new try.
 
 The page tells which rule a cast is under from the game's own answer for that cast (`castNeedsFight` in
-`src/game/release.ts`), not from its build. The local game follows the stricter rule with the same machine: one
+`src/game/release.ts`), not from its build. How hard the fight is comes from the chain too: the rarity of the fish
+plus what the attached judge adds for the water (`judgeTiers` in `src/play/chain.ts`, read from `ReelJudge.tiers`).
+The build's own copy of those numbers (`fightTier` in `src/game/content.ts`: calm 0, choppy and rough 1) is for
+the local game, the simulations and the check against the contracts at start-up. During the count before a fight
+the hold button is dimmed and counts down with the prompt; a hold begun then is a hold on the first tick. The local game follows the stricter rule with the same machine: one
 fight, and a lost one is a lost fish. The reasoning, the trust model, what the check does not prove (a script can
 compute a recording that lands the fish) and the randomness review are in
 [../ARCHITECTURE.md](../ARCHITECTURE.md).
