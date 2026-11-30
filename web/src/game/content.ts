@@ -54,6 +54,16 @@ const CONTRACT_WEIGHTS = [
 ];
 const pool = (i: number): [number, number][] => OFFLINE_SPOTS[i].speciesIds.map((id, k) => [id, CONTRACT_WEIGHTS[i][k]]);
 
+/**
+ * What a water adds to the difficulty of the reel fight the contract replays (ReelJudge.tiers, as deployed by
+ * contracts/script/GameSetup.sol LOCATION_TIERS): its tier, with rough water counted as choppy. The first judge
+ * had rough water add 2, and the balance simulation lost a beginner six bites in ten at Taimen Rapids
+ * (REEL_BALANCE.md). On the contracts the page asks the attached judge for these numbers (play/chain.ts); this
+ * is what the local game, the simulations and the check against the contracts use.
+ */
+export const FIGHT_TIER_MAX = 1;
+export const fightTier = (loc: { tier: number }): number => Math.min(FIGHT_TIER_MAX, loc.tier);
+
 export const LOCATIONS: LocationDef[] = [
   {
     id: 0,

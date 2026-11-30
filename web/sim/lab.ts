@@ -11,7 +11,7 @@
  */
 import { LURES, RODS, type TackleItem } from '../src/tackle/catalog';
 import { buyLocation, buyLure, buyRod, claimAchievement, equipLure, equipRod, hookFish, landFish, repairRod, rodBroken, rodRepairPrice, rollBite, sellFish, setActiveSpecial, startCast } from '../src/game/actions';
-import { LOCATIONS, QUALITIES, QUALITY_MULT, SPECIALS, SPECIES, TUNING, XP_BY_RARITY, special } from '../src/game/content';
+import { LOCATIONS, QUALITIES, QUALITY_MULT, SPECIALS, SPECIES, TUNING, XP_BY_RARITY, fightTier, special } from '../src/game/content';
 import { levelOf, xpForLevel } from '../src/game/economy';
 import { totals, type Totals } from '../src/game/equipment';
 import { greenOf } from '../src/game/chainOutcome';
@@ -410,7 +410,7 @@ export function castModel(rules: Rules, player: PlayerName, reel: ReelName, worl
       nTries = 1;
     } else if (rules === 'strict') {
       // the bite comes back until the hook is set (the fourth has no window); then the one fight the judge checks
-      const f = judgeFightStats(player, Math.min(5, difficultyOf(l.rarity, loc.tier)), greenOf(t.rod.catch));
+      const f = judgeFightStats(player, Math.min(5, difficultyOf(l.rarity, fightTier(loc))), greenOf(t.rod.catch));
       const m = hk.miss;
       const misses = m + m * m + m * m * m;
       land = f.land;
@@ -826,7 +826,7 @@ export function career(sc: Scenario, seed: number): CareerResult {
             secs += hk.window + TIMING.retryWait;
           }
           secs += (misses < 3 ? hk.reaction : pl.hook.median) + TIMING.fightReady;
-          const f = judgeFightStats(sc.player, Math.min(5, difficultyOf(sp.rarity, loc.tier)), greenOf(c.ticket.totals.rod.catch));
+          const f = judgeFightStats(sc.player, Math.min(5, difficultyOf(sp.rarity, fightTier(loc))), greenOf(c.ticket.totals.rod.catch));
           if (rng() < f.land) {
             secs += f.seconds;
             quality = 'B';

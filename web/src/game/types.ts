@@ -34,7 +34,10 @@ export interface LocationDef {
   name: string;
   water: Water;
   energyCost: number;
-  /** How rough the water is, 0–2: added to a fish's rarity to get how hard it fights and how fast it must be hooked. */
+  /**
+   * How rough the water is, 0–2 (calm, choppy, rough): how long a bite takes and, added to a fish's rarity, how
+   * fast it must be hooked. What it adds to the reel fight the contract checks is `fightTier` (game/content.ts).
+   */
   tier: number;
   /** Index into the scene palettes. */
   palette: number;

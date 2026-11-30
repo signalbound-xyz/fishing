@@ -11,7 +11,7 @@ import { writeFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { greenOf } from '../src/game/chainOutcome';
 import { hookFish, landFish, rollBite, sellFish, startCast } from '../src/game/actions';
-import { LOCATIONS, SPECIALS, SPECIES, TUNING } from '../src/game/content';
+import { LOCATIONS, SPECIALS, SPECIES, TUNING, fightTier } from '../src/game/content';
 import { xpForLevel } from '../src/game/economy';
 import { U } from '../src/game/fight';
 import { difficultyOf } from '../src/game/minigame';
@@ -72,7 +72,7 @@ function energyToSpecial(rules: Rules, player: PlayerName, locId: number, seed: 
     if (!rollBite(c.ticket, rng)) continue;
     const h = hookFish(s, c.ticket, rng);
     const sp = SPECIES[h.speciesId];
-    if (rules === 'strict' && rng() >= judgeFightStats(player, Math.min(5, difficultyOf(sp.rarity, loc.tier)), greenOf(c.ticket.totals.rod.catch)).land) continue;
+    if (rules === 'strict' && rng() >= judgeFightStats(player, Math.min(5, difficultyOf(sp.rarity, fightTier(loc))), greenOf(c.ticket.totals.rod.catch)).land) continue;
     const l = landFish(s, c.ticket, h, 'B', casts);
     if (l.fish.isSpecial) return casts * loc.energyCost;
     s = sellFish(l.save, [l.fish.id], casts).save;
@@ -82,11 +82,12 @@ function energyToSpecial(rules: Rules, player: PlayerName, locId: number, seed: 
 
 /** Other fights the judge could be given, to weigh against the one designed. A judge is a contract of its own: giving the game another one is not an upgrade of the game. */
 const JUDGES: { name: string; note: string; d: (rarity: number, tier: number) => number }[] = [
-  { name: 'As designed', note: 'rarity + water tier (0 / 1 / 2), at most 5', d: (r, t) => Math.min(5, r + t) },
-  { name: 'Gentler rough water', note: 'rough water adds 1, like choppy water, instead of 2', d: (r, t) => Math.min(5, r + Math.min(1, t)) },
-  { name: 'Capped at 4', note: 'rarity + water tier, at most 4: no fight is harder than a Legendary fish in calm water', d: (r, t) => Math.min(4, r + t) },
-  { name: 'Both', note: 'rough water adds 1, and at most 4', d: (r, t) => Math.min(4, r + Math.min(1, t)) },
+  { name: 'First judge', note: 'rarity + water tier (0 / 1 / 2), at most 5. Attached on Fluent Testnet on 26 November 2026 and replaced the same day', d: (r, t) => Math.min(5, r + t) },
+  { name: 'Now', note: 'rough water adds 1, like choppy water, instead of 2; at most 5. The judge attached now, and the rule every other section of this file uses', d: (r, t) => Math.min(5, r + Math.min(1, t)) },
+  { name: 'First judge, capped at 4', note: 'rarity + water tier, at most 4: no fight is harder than a Legendary fish in calm water', d: (r, t) => Math.min(4, r + t) },
+  { name: 'Now, capped at 4', note: 'rough water adds 1, and at most 4', d: (r, t) => Math.min(4, r + Math.min(1, t)) },
 ];
+const FIRST_JUDGE = JUDGES[0];
 
 it(
   'the reel fight, with the fish at stake',
@@ -116,12 +117,17 @@ it(
     };
     const yearPearl = (rules: Rules, p: PlayerName): string => `${Math.round(median(run(rules, p, daily).map((r) => r.earned)) / 1000)}k`;
     const rapids = LOCATIONS.find((l) => l.name === 'Taimen Rapids')!;
+    /** Share of the bites of a water landed with the starter rod, were the fight set by another judge. */
+    const landUnder = (j: (typeof JUDGES)[number], p: PlayerName, locId: number): number => {
+      const m = model('strict', p, locId);
+      return m.lines.reduce((a, x) => a + x.p * judgeFightStats(p, j.d(x.rarity, LOCATIONS[locId].tier), greenOf(m.totals.rod.catch)).land, 0);
+    };
     const d5 = (p: PlayerName, green = greenOf(0)): string => pct(1 - judgeFightStats(p, 5, green).land);
     const master = RODS[RODS.length - 1];
     push(
       '## Findings',
       `- **Calm water stays safe.** In the two starting waters a beginner lands ${pct(landShare(model('strict', 'beginner', 0)))} and ${pct(landShare(model('strict', 'beginner', 1)))} of what bites; the first fights a new player meets (difficulty 0–1) are not lost by any of the three models. What is at stake there is the rare fish: a Legendary in calm water is difficulty 4.`,
-      `- **Rough water is where fish are lost.** ${rapids.name} is the hardest water: the beginner lands ${pct(landShare(model('strict', 'beginner', rapids.id)))} of the bites with the starter rod, the average player ${pct(landShare(model('strict', 'average', rapids.id)))}, the experienced one ${pct(landShare(model('strict', 'experienced', rapids.id)))}. The targets set earlier for a first try in rough water (BALANCE.md) were 45–65% for a novice and 75–90% for an experienced player: the other rough waters are inside or above them, ${rapids.name} is below for the novice.`,
+      `- **Rough water is where fish are lost.** ${rapids.name} is the hardest water: the beginner lands ${pct(landShare(model('strict', 'beginner', rapids.id)))} of the bites with the starter rod, the average player ${pct(landShare(model('strict', 'average', rapids.id)))}, the experienced one ${pct(landShare(model('strict', 'experienced', rapids.id)))}. Under the first judge, where rough water added 2 to the difficulty instead of 1, the beginner landed ${pct(landUnder(FIRST_JUDGE, 'beginner', rapids.id))} there. The targets set earlier for a first try in rough water (BALANCE.md) were 45–65% for a novice and 75–90% for an experienced player: ${rapids.name} is now inside them for the novice and the other rough waters are above; the experienced player is above them everywhere.`,
       `- **Legendary and Mythic fish.** Outside calm water they all fight at difficulty 5, the cap: with the starter rod the beginner loses ${d5('beginner')} of them, the average player ${d5('average')}, the experienced one ${d5('experienced')}. The widest band a rod gives brings that to ${d5('beginner', Math.max(...RODS.flatMap((r) => LOCATIONS.map((l) => greenOf(model('strict', 'average', l.id, { rod: r, lure: null }).totals.rod.catch)))))} for the beginner. This is the largest single cost of the rule, and it falls on the catches players care most about.`,
       `- **Tackle keeps what it gives.** The green band is computed by the judge from the rod's catch exactly as the page shows it. A better rod is now worth fish, not only seconds: at difficulty 4 the beginner goes from ${pct(judgeFightStats('beginner', 4, greenOf(0)).land)} with the starter band to ${pct(judgeFightStats('beginner', 4, Math.max(...RODS.flatMap((r) => LOCATIONS.map((l) => greenOf(model('strict', 'average', l.id, { rod: r, lure: null }).totals.rod.catch))))).land)} with the widest. The reverse holds too: a specialist rod away from its home water narrows the band and loses more fish than the free rod.`,
       `- **PEARL per energy falls by skill.** With the best loadout in each water: ${drop('beginner')} for the beginner, ${drop('average')} for the average player, ${drop('experienced')} for the experienced one. Over a year of one sitting a day the PEARL from fish goes ${yearPearl('chain', 'beginner')} → ${yearPearl('strict', 'beginner')}, ${yearPearl('chain', 'average')} → ${yearPearl('strict', 'average')}, ${yearPearl('chain', 'experienced')} → ${yearPearl('strict', 'experienced')}. Before the change skill bought nothing but time; now it is most of the difference between players.`,
@@ -131,16 +137,16 @@ it(
       '- **Upkeep is paid on lost fish too.** Rod wear and lure use belong to the cast. With paid tackle the weaker player therefore loses a larger share of the net than of the fish (section 5).',
       '- **A script does not lose fish.** The fight is decided by a seed anybody can read, so a program can work out a recording that lands it (contracts/test/FightBot.sol does). Before the change everybody landed everything; after it a script earns what "before" shows and people earn what "after" shows. The check proves that the recording lands the fish, not that a person played it.',
       '## Recommendations',
-      'None of these is applied. Energy, its regeneration, what a cast costs, the odds and the prices are as they were.',
-      `1. **Do not tune before real fights are seen.** The three players are assumptions. The page records every fight in the browser it is played in (difficulty, band, landed / snapped / got away; #/stats, with an export). That log is local and nothing collects it: real rates have to be gathered from testers by hand, and then set against section 1 to see whether people fight like the beginner, the experienced model or neither.
-2. **If people fight like the models: soften rough water in the judge, not the economy.** "Gentler rough water" (section 9) brings ${rapids.name} from ${pct(landShare(model('strict', 'beginner', rapids.id)))} to about 62% for the beginner and leaves calm water and the rarest fish as they are. It is the judge's \`tiers\` argument: a new judge deployed and attached over still water, with the same numbers in the client's content, and no upgrade of the game.
-3. **Decide whether losing half of the Legendary fish is the game wanted.** For the average player it is one in two outside calm water. If that is too much, "Capped at 4" halves it (one constant in ReelJudge.sol, again a new judge). If it is the point of the game, leave it.
+      'The second is applied, at the owner\'s request, since 26 November 2026; the others are not. Energy, its regeneration, what a cast costs, the odds and the prices are as they were.',
+      `1. **Do not tune further before real fights are seen.** The three players are assumptions. The page records every fight in the browser it is played in (difficulty, band, landed / snapped / got away; #/stats, with an export). That log is local and nothing collects it: real rates have to be gathered from testers by hand, and then set against section 1 to see whether people fight like the beginner, the experienced model or neither.
+2. **Done: rough water softened in the judge, not the economy.** Rough water now adds 1 to the difficulty of a fight, like choppy water, where the first judge had it add 2 (section 9). For the beginner that brought ${rapids.name} from ${pct(landUnder(FIRST_JUDGE, 'beginner', rapids.id))} to ${pct(landShare(model('strict', 'beginner', rapids.id)))} of the bites and left calm water and the rarest fish as they were. It was the judge's \`tiers\` argument: a new judge deployed and attached over still water, and no upgrade of the game. Rough water still takes longer to bite and leaves less time to set the hook; neither is checked by the contract.
+3. **Decide whether losing half of the Legendary fish is the game wanted.** For the average player it is one in two outside calm water. If that is too much, "Now, capped at 4" (section 9) halves it (one constant in ReelJudge.sol, again a new judge). If it is the point of the game, leave it.
 4. **Leave prices and energy alone for now.** Raising what fish pay to make up for lost ones would pay the same rise to players and scripts that lose nothing, and would undo the price pass in BALANCE.md. If progress proves too slow for weak players, the fight is the lever.
 5. **Leave upkeep on lost casts.** It is what the rule says (nothing spent on the cast comes back), and refunding wear would need the game, not the judge.`,
     );
 
     // ---------------------------------------------------------------- the fight
-    push('## 1. The fight itself', `The fight the contract replays (web/src/game/fight.ts): 50 ms ticks, at most 60 seconds. Its difficulty is the rarity of the fish plus the roughness of the water, capped at 5. The green band is ${pct(greenOf(0) / U)} of the gauge with the starter rod; a rod's catch widens or narrows it (${pct(greenOf(-1000) / U)}–${pct(greenOf(1000) / U)}).`);
+    push('## 1. The fight itself', `The fight the contract replays (web/src/game/fight.ts): 50 ms ticks, at most 60 seconds. Its difficulty is the rarity of the fish plus what the water adds (calm 0, choppy 1, rough 1 as well: rough water is counted as choppy), capped at 5. The green band is ${pct(greenOf(0) / U)} of the gauge with the starter rod; a rod's catch widens or narrows it (${pct(greenOf(-1000) / U)}–${pct(greenOf(1000) / U)}).`);
     const greens = [...new Set(RODS.flatMap((r) => LOCATIONS.map((l) => model('strict', 'average', l.id, { rod: r, lure: null }).totals.rod.catch)))].map(greenOf);
     const widest = Math.max(...greens);
     const narrowest = Math.min(...greens);
@@ -177,11 +183,11 @@ it(
     push('## 3. Landing success by rarity', 'By rarity and water, starter rod (the band a new player has). Each cell is beginner / average / experienced.');
     push(
       table(
-        ['Rarity', ...WATER.map((w, tier) => `${w} water (difficulty +${tier})`)],
+        ['Rarity', ...WATER.map((w, tier) => `${w} water (difficulty +${fightTier({ tier })})`)],
         RARITY.map((name, r) => [
           name,
           ...[0, 1, 2].map((tier) => {
-            const d = Math.min(5, difficultyOf(r as Rarity, tier));
+            const d = Math.min(5, difficultyOf(r as Rarity, fightTier({ tier })));
             return `${players.map((p) => pct(judgeFightStats(p, d, greenOf(0)).land)).join(' / ')} (d ${d})`;
           }),
         ]),
@@ -278,7 +284,7 @@ it(
         head('Special fish', 'Water', 'Fight'),
         SPECIALS.map((x, i) => {
           const loc = LOCATIONS.find((l) => l.special === x.id)!;
-          const d = Math.min(5, difficultyOf(SPECIES[x.speciesId].rarity, loc.tier));
+          const d = Math.min(5, difficultyOf(SPECIES[x.speciesId].rarity, fightTier(loc)));
           const runs = (rules: Rules, p: PlayerName): number[] => Array.from({ length: HUNTS }, (_, k) => energyToSpecial(rules, p, loc.id, 9000 + i * 1000 + k));
           const cellOf = (xs: number[]): string => `${Math.round(median(xs))} (${Math.round(quantile(xs, 0.9))})`;
           return [x.name, `${loc.name}, ${loc.energyCost} energy a cast`, `difficulty ${d}`, ...players.map((p) => `${cellOf(runs('chain', p))} → ${cellOf(runs('strict', p))}`)];
@@ -303,7 +309,7 @@ it(
     // ---------------------------------------------------------------- other judges
     push(
       '## 9. Other fights the judge could be given',
-      'Not applied anywhere: a way to weigh the recommendations below. How hard a fish fights is decided by the reel judge (rarity + the water tier it was deployed with). A judge with other numbers is a new small contract attached over still water, not an upgrade of the game. Share of bites landed with the starter rod, beginner / average / experienced:',
+      'A way to weigh the recommendations above: "Now" is the judge attached on Fluent Testnet, "First judge" the one it replaced, the other two are not applied anywhere. How hard a fish fights is decided by the reel judge (rarity + what it was deployed to add for each water). A judge with other numbers is a new small contract attached over still water, not an upgrade of the game. Share of bites landed with the starter rod, beginner / average / experienced:',
       table(
         ['Location', ...JUDGES.map((j) => j.name)],
         LOCATIONS.map((l) => [

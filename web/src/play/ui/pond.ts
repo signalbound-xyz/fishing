@@ -29,7 +29,7 @@ import {
   type Landing,
   saleValue,
 } from '../../game/actions';
-import { BLEND_PRIZE, LOCATIONS, QUALITIES, SPECIES, TUNING, special } from '../../game/content';
+import { BLEND_PRIZE, LOCATIONS, QUALITIES, SPECIES, TUNING, fightTier, special } from '../../game/content';
 import { fishPrice, levelOf } from '../../game/economy';
 import type { CastFight, CastOutcome } from '../../game/chainOutcome';
 import { MAX_TICKS, PULL as JERK, TICK_MS, U, WARN as TELL, fightBand, fightParams, fightStart, fightTick, packInputs, type FightParams, type FightState } from '../../game/fight';
@@ -299,9 +299,13 @@ function doHook(): void {
   if (hooked.prize) return haulPrize();
   // on the contracts the fight is the one fixed with the cast, or there is none to play
   if (CHAIN && predicted?.kind !== 'caught') return;
-  // on the contracts the fight is the cast's own, fixed with it; in the local game it is drawn here
-  const plan: CastFight = predicted?.kind === 'caught' ? predicted.fight : { seed: (BigInt(Math.floor(Math.random() * 0xffff_fffe)) + 1n) << 224n, difficulty: d, green: Math.round(greenWidth(ticket.totals.zone) * U) };
-  startFight(plan, d);
+  // on the contracts the fight is the cast's own, fixed with it; in the local game it is drawn here, as hard as
+  // the judge would make it (rough water adds less to the fight than to the hook)
+  const plan: CastFight =
+    predicted?.kind === 'caught'
+      ? predicted.fight
+      : { seed: (BigInt(Math.floor(Math.random() * 0xffff_fffe)) + 1n) << 224n, difficulty: difficultyOf(hookedRarity(hooked), fightTier(LOCATIONS[ticket.locationId])), green: Math.round(greenWidth(ticket.totals.zone) * U) };
+  startFight(plan);
 }
 
 /** A bottle does not fight: it is hauled straight in. */
@@ -831,10 +835,11 @@ type Lost = 'snapped' | 'slack';
  * tick. The red part of the gauge only warns; the line snaps when the needle reaches its end, and the fish swims
  * away when the line has been slack for too long. Either way that fish is gone.
  */
-function startFight(plan: CastFight, d: Difficulty): void {
+function startFight(plan: CastFight): void {
   reel = null;
   reelP = null;
-  reelD = d;
+  // the difficulty the fight is played and recorded at: the judge's, which rough water raises less than the hook's
+  reelD = plan.difficulty as Difficulty;
   const p = (fp = fightParams(plan.difficulty, plan.green));
   fs = fightStart(plan.seed);
   recording = [];
@@ -866,7 +871,7 @@ function startFight(plan: CastFight, d: Difficulty): void {
   reelEl.classList.add('ticks');
   reelEl.replaceChildren(
     promptEl,
-    h('div', { class: 'reel-label' }, h('span', { text: 'Line tension' }), h('span', { class: 'muted', text: PULL[d] })),
+    h('div', { class: 'reel-label' }, h('span', { text: 'Line tension' }), h('span', { class: 'muted', text: PULL[reelD] })),
     h('div', { class: 'reel-note reel-rule' }, h('b', { text: 'One try. ' }), 'If the needle reaches the end of the red, the line snaps; if the line stays slack, the fish swims away. Either way it is gone for good. The red only warns: let go and the needle comes back.'),
     gaugeEl,
     h('div', { class: 'haul', attrs: { 'aria-hidden': 'true' } }, h('span', { class: 'haul-you', text: 'You' }), h('div', { class: 'haul-line' }, tautEl, fishEl)),
@@ -885,8 +890,16 @@ function startFight(plan: CastFight, d: Difficulty): void {
       const text = `Get ready… ${Math.ceil((startAt - now) / (READY_MS / 3))}`;
       if (promptEl.textContent !== text) promptEl.textContent = text;
       promptEl.className = 'reel-prompt warn';
+      // the button counts too and looks asleep: nothing it does counts yet. It is not disabled: a hold begun
+      // during the count is a hold on the first tick
+      if (holdBtn.textContent !== text) holdBtn.textContent = text;
+      holdBtn.classList.add('wait');
       holdBtn.classList.toggle('down', holding);
       return void requestAnimationFrame(frame);
+    }
+    if (holdBtn.classList.contains('wait')) {
+      holdBtn.classList.remove('wait');
+      holdBtn.textContent = 'Hold to reel';
     }
     // fixed ticks: the contract replays exactly these, one recorded bit each
     acc += Math.min(250, now - last);

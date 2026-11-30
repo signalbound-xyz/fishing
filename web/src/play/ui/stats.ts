@@ -151,7 +151,7 @@ function view(s: Summary, rerender: () => void): HTMLElement[] {
   out.push(
     section(
       'Hook',
-      'Reaction is the time from the float dipping to the hook, for the hooks that were set. Difficulty is the rarity of the fish plus how rough the water is.',
+      'Reaction is the time from the float dipping to the hook, for the hooks that were set. Difficulty is the rarity of the fish plus how rough the water is (0, 1 or 2).',
       table(['Difficulty', 'Bites', 'Missed', 'Miss rate', 'Median reaction', '90% within', 'Clean hooks'], [hookRow(s.hooks), ...s.hooksByDifficulty.map(hookRow)]),
     ),
   );
@@ -159,7 +159,7 @@ function view(s: Summary, rerender: () => void): HTMLElement[] {
   out.push(
     section(
       'Reel fight',
-      `Every fight, retries included. First tries alone: ${s.firstTries.fights} fights, ${pct(s.firstTries.landed, s.firstTries.fights)} landed. On the contracts a lost fight is a retry, in the local game a lost fish.`,
+      `Every fight, retries included. First tries alone: ${s.firstTries.fights} fights, ${pct(s.firstTries.landed, s.firstTries.fights)} landed. Where the contract checks the fight (a reel judge is attached) and in the local game, a lost fight is a lost fish and rough water adds 1 to the difficulty of the fight, not 2; on older contracts a lost fight is a retry.`,
       table(['Difficulty', 'Fights', 'Landed', 'Line snapped', 'Got away (slack)', 'Mean length', 'Time in the green'], [fightRow(s.fights), ...s.fightsByDifficulty.map(fightRow)]),
     ),
   );

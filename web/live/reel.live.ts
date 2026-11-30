@@ -20,7 +20,7 @@ import { privateKeyToAccount } from 'viem/accounts';
 import { describe, expect, it } from 'vitest';
 import { fishingGameAbi, fishNftAbi, gameLensAbi, reelJudgeAbi } from '../src/abi';
 import { resolveCast, type CastOutcome, type ChainCatalog } from '../src/game/chainOutcome';
-import { LOCATIONS } from '../src/game/content';
+import { LOCATIONS, fightTier } from '../src/game/content';
 import { MAX_TICKS, botInputs, packInputs, replayFight } from '../src/game/fight';
 import { castNeedsFight, decodePlayerView } from '../src/game/release';
 import { runKeeper } from '../src/server/keeper';
@@ -80,7 +80,7 @@ describe.skipIf(!ready)('the reel fight on a local chain', () => {
       locations: c.locations.map((l) => ({ special: l.special, speciesIds: [...l.speciesIds], weights: [...l.weights] })),
       species: c.species.map((s, i) => ({ rarity: s.rarity, minWeight: s.minWeight, maxWeight: s.maxWeight, hidden: c.hidden[i] })),
       specials: c.specials.map((s) => ({ speciesId: s.speciesId, chancePpm: s.chancePpm, pity: s.pity })),
-      tiers: LOCATIONS.map((l) => l.tier),
+      tiers: LOCATIONS.map(fightTier),
     };
   };
 
@@ -121,7 +121,7 @@ describe.skipIf(!ready)('the reel fight on a local chain', () => {
     expect(judge.toLowerCase()).toBe(dep.reelJudge.toLowerCase());
     expect(await pub.readContract({ ...lens, functionName: 'fightBlocks' })).toBe(600n);
     const tiers = await pub.readContract({ address: judge, abi: reelJudgeAbi, functionName: 'tiers' });
-    LOCATIONS.forEach((l, i) => expect(Number((tiers >> BigInt(4 * i)) & 15n), l.name).toBe(l.tier));
+    LOCATIONS.forEach((l, i) => expect(Number((tiers >> BigInt(4 * i)) & 15n), l.name).toBe(fightTier(l)));
   });
 
   it('mints the predicted fish for a landing, lets it go for anything else, and offers no way around', async () => {

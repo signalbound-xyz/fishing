@@ -9,7 +9,7 @@ import { publicClient } from '../clients';
 import { CHAIN_ID, LOCAL_GAME, deployment } from '../config';
 import { greenOf, resolveCast, type CastOutcome, type ChainCatalog } from '../game/chainOutcome';
 import { CAST_OF_SELECTOR, castNeedsFight, decodePlayerView, releaseOf, reelWindowOf, type GameRelease, type PlayerView } from '../game/release';
-import { LOCATIONS, QUALITIES, SPECIALS, SPECIES, TUNING, BLEND_PRIZE } from '../game/content';
+import { LOCATIONS, QUALITIES, SPECIALS, SPECIES, TUNING, BLEND_PRIZE, fightTier } from '../game/content';
 import { achievements } from '../game/progress';
 import { freshSave } from '../game/save';
 import { reconcile, type Prefs } from '../game/favorites';
@@ -401,6 +401,26 @@ export async function waitPastBlock(target: bigint, alive: () => boolean): Promi
 
 // ------------------------------------------------------------------ predicting the pending cast
 
+const tiersByJudge = new Map<Address, Promise<number[]>>();
+/**
+ * What each water adds to the difficulty of a fight, as the judge attached to the game now has it. Asked of the
+ * chain for every cast that has to be reeled in, not taken from this build: the owner can attach a judge with
+ * other numbers while this page is open, and a fight played at another difficulty than the judge replays is a
+ * recording that lands nothing. A judge cannot change, so its numbers are read once; which judge is attached
+ * cannot change while a cast is in the water, so the answer holds for the cast it is asked for.
+ */
+async function judgeTiers(): Promise<number[]> {
+  const judge = await publicClient.readContract({ ...lens, functionName: 'reelJudge' });
+  if (judge === zero) return LOCATIONS.map(fightTier);
+  let tiers = tiersByJudge.get(judge);
+  if (!tiers) {
+    tiers = publicClient.readContract({ address: judge, abi: reelJudgeAbi, functionName: 'tiers' }).then((packed) => LOCATIONS.map((_, i) => Number((packed >> BigInt(i * 4)) & 15n)));
+    tiersByJudge.set(judge, tiers);
+    tiers.catch(() => tiersByJudge.delete(judge));
+  }
+  return tiers;
+}
+
 let catalogPromise: Promise<ChainCatalog> | null = null;
 /** The contracts' own catalog and config, read once: the prediction must use exactly what the contract uses. */
 function chainCatalog(): Promise<ChainCatalog> {
@@ -411,8 +431,8 @@ function chainCatalog(): Promise<ChainCatalog> {
       locations: c.locations.map((l) => ({ special: l.special, speciesIds: [...l.speciesIds], weights: [...l.weights] })),
       species: c.species.map((s, i) => ({ rarity: s.rarity, minWeight: s.minWeight, maxWeight: s.maxWeight, hidden: c.hidden[i] })),
       specials: c.specials.map((s) => ({ speciesId: s.speciesId, chancePpm: s.chancePpm, pity: s.pity })),
-      // the judge of the reel fight has its own copy of these; `catalogMismatches` holds the two together
-      tiers: LOCATIONS.map((l) => l.tier),
+      // for a cast that has to be reeled in these are replaced by the attached judge's own (`judgeTiers`)
+      tiers: LOCATIONS.map(fightTier),
     };
   })().catch((e) => {
     catalogPromise = null;
@@ -499,7 +519,8 @@ export async function previewCast(): Promise<Preview | null> {
   const head = await publicClient.getBlockNumber({ cacheTime: 0 });
   if (head <= c.targetBlock) return null;
   const [catalog, blockHash, lo, poolOpen, bottleAmount] = await Promise.all([
-    chainCatalog(),
+    // a cast that has to be reeled in is fought as its judge will replay it
+    c.fight ? Promise.all([chainCatalog(), judgeTiers()]).then(([cat, tiers]) => ({ ...cat, tiers })) : chainCatalog(),
     readableHash(c.targetBlock, head),
     publicClient.readContract({ ...game, functionName: 'loadout', args: [BigInt(c.rod), BigInt(c.lure), BigInt(c.special), BigInt(c.locationId)] }),
     // asked now, as the settlement will ask: the player's XP cannot change while a cast is out, the pool can
@@ -682,7 +703,9 @@ export async function catalogMismatches(): Promise<string[]> {
     if (judge !== zero) {
       const j = { address: judge, abi: reelJudgeAbi } as const;
       const tiers = await publicClient.readContract({ ...j, functionName: 'tiers' });
-      LOCATIONS.forEach((loc, i) => check(`${loc.name} fight tier`, (tiers >> BigInt(i * 4)) & 15n, loc.tier));
+      // the page plays what the attached judge says (`judgeTiers`); this build's own numbers are what its local
+      // game and the balance report assume, so a difference is worth a word but loses nobody a fish
+      LOCATIONS.forEach((loc, i) => check(`${loc.name} fight tier`, (tiers >> BigInt(i * 4)) & 15n, fightTier(loc)));
       for (const rodCatch of [-8n, 0n, 6n, 40n]) {
         const [, , green] = await publicClient.readContract({ ...j, functionName: 'fightOf', args: [1n, 0n, 0n, rodCatch] });
         check(`green band at rod catch ${rodCatch}`, green, greenOf(Number(rodCatch)));

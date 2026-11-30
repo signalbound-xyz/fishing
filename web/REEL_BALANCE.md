@@ -13,25 +13,25 @@ They hold the needle in the middle of the green and let go when they notice a wa
 
 ## Findings
 - **Calm water stays safe.** In the two starting waters a beginner lands 99% and 98% of what bites; the first fights a new player meets (difficulty 0–1) are not lost by any of the three models. What is at stake there is the rare fish: a Legendary in calm water is difficulty 4.
-- **Rough water is where fish are lost.** Taimen Rapids is the hardest water: the beginner lands 38% of the bites with the starter rod, the average player 64%, the experienced one 86%. The targets set earlier for a first try in rough water (BALANCE.md) were 45–65% for a novice and 75–90% for an experienced player: the other rough waters are inside or above them, Taimen Rapids is below for the novice.
+- **Rough water is where fish are lost.** Taimen Rapids is the hardest water: the beginner lands 62% of the bites with the starter rod, the average player 86%, the experienced one 97%. Under the first judge, where rough water added 2 to the difficulty instead of 1, the beginner landed 38% there. The targets set earlier for a first try in rough water (BALANCE.md) were 45–65% for a novice and 75–90% for an experienced player: Taimen Rapids is now inside them for the novice and the other rough waters are above; the experienced player is above them everywhere.
 - **Legendary and Mythic fish.** Outside calm water they all fight at difficulty 5, the cap: with the starter rod the beginner loses 72% of them, the average player 50%, the experienced one 24%. The widest band a rod gives brings that to 54% for the beginner. This is the largest single cost of the rule, and it falls on the catches players care most about.
 - **Tackle keeps what it gives.** The green band is computed by the judge from the rod's catch exactly as the page shows it. A better rod is now worth fish, not only seconds: at difficulty 4 the beginner goes from 50% with the starter band to 67% with the widest. The reverse holds too: a specialist rod away from its home water narrows the band and loses more fish than the free rod.
-- **PEARL per energy falls by skill.** With the best loadout in each water: 20%–63% for the beginner, 6%–41% for the average player, 1%–15% for the experienced one. Over a year of one sitting a day the PEARL from fish goes 617k → 276k, 628k → 420k, 621k → 539k. Before the change skill bought nothing but time; now it is most of the difference between players.
-- **The tackle takes longer to buy**, the last rod most: Pearl Master (150,000 PEARL) on day 136 before, and on day 280 / 203 / 159 after (beginner / average / experienced, one sitting a day).
+- **PEARL per energy falls by skill.** With the best loadout in each water: 20%–45% for the beginner, 6%–21% for the average player, 1%–8% for the experienced one. Over a year of one sitting a day the PEARL from fish goes 617k → 307k, 628k → 486k, 621k → 589k. Before the change skill bought nothing but time; now it is most of the difference between players.
+- **The tackle takes longer to buy**, the last rod most: Pearl Master (150,000 PEARL) on day 136 before, and on day 252 / 169 / 145 after (beginner / average / experienced, one sitting a day).
 - **Levels do not come later** in these careers: the model player moves to calm, cheap water, which gives more XP per energy. Somebody who stays in rough water levels more slowly (section 6).
 - **Special fish take about twice the energy for a beginner** (section 7). The pity still holds: a special fish that gets away at its pity bites again at once.
 - **Upkeep is paid on lost fish too.** Rod wear and lure use belong to the cast. With paid tackle the weaker player therefore loses a larger share of the net than of the fish (section 5).
 - **A script does not lose fish.** The fight is decided by a seed anybody can read, so a program can work out a recording that lands it (contracts/test/FightBot.sol does). Before the change everybody landed everything; after it a script earns what "before" shows and people earn what "after" shows. The check proves that the recording lands the fish, not that a person played it.
 ## Recommendations
-None of these is applied. Energy, its regeneration, what a cast costs, the odds and the prices are as they were.
-1. **Do not tune before real fights are seen.** The three players are assumptions. The page records every fight in the browser it is played in (difficulty, band, landed / snapped / got away; #/stats, with an export). That log is local and nothing collects it: real rates have to be gathered from testers by hand, and then set against section 1 to see whether people fight like the beginner, the experienced model or neither.
-2. **If people fight like the models: soften rough water in the judge, not the economy.** "Gentler rough water" (section 9) brings Taimen Rapids from 38% to about 62% for the beginner and leaves calm water and the rarest fish as they are. It is the judge's `tiers` argument: a new judge deployed and attached over still water, with the same numbers in the client's content, and no upgrade of the game.
-3. **Decide whether losing half of the Legendary fish is the game wanted.** For the average player it is one in two outside calm water. If that is too much, "Capped at 4" halves it (one constant in ReelJudge.sol, again a new judge). If it is the point of the game, leave it.
+The second is applied, at the owner's request, since 26 November 2026; the others are not. Energy, its regeneration, what a cast costs, the odds and the prices are as they were.
+1. **Do not tune further before real fights are seen.** The three players are assumptions. The page records every fight in the browser it is played in (difficulty, band, landed / snapped / got away; #/stats, with an export). That log is local and nothing collects it: real rates have to be gathered from testers by hand, and then set against section 1 to see whether people fight like the beginner, the experienced model or neither.
+2. **Done: rough water softened in the judge, not the economy.** Rough water now adds 1 to the difficulty of a fight, like choppy water, where the first judge had it add 2 (section 9). For the beginner that brought Taimen Rapids from 38% to 62% of the bites and left calm water and the rarest fish as they were. It was the judge's `tiers` argument: a new judge deployed and attached over still water, and no upgrade of the game. Rough water still takes longer to bite and leaves less time to set the hook; neither is checked by the contract.
+3. **Decide whether losing half of the Legendary fish is the game wanted.** For the average player it is one in two outside calm water. If that is too much, "Now, capped at 4" (section 9) halves it (one constant in ReelJudge.sol, again a new judge). If it is the point of the game, leave it.
 4. **Leave prices and energy alone for now.** Raising what fish pay to make up for lost ones would pay the same rise to players and scripts that lose nothing, and would undo the price pass in BALANCE.md. If progress proves too slow for weak players, the fight is the lever.
 5. **Leave upkeep on lost casts.** It is what the rule says (nothing spent on the cast comes back), and refunding wear would need the game, not the judge.
 
 ## 1. The fight itself
-The fight the contract replays (web/src/game/fight.ts): 50 ms ticks, at most 60 seconds. Its difficulty is the rarity of the fish plus the roughness of the water, capped at 5. The green band is 25% of the gauge with the starter rod; a rod's catch widens or narrows it (15%–38%).
+The fight the contract replays (web/src/game/fight.ts): 50 ms ticks, at most 60 seconds. Its difficulty is the rarity of the fish plus what the water adds (calm 0, choppy 1, rough 1 as well: rough water is counted as choppy), capped at 5. The green band is 25% of the gauge with the starter rod; a rod's catch widens or narrows it (15%–38%).
 
 | Difficulty | Beginner: landed | snapped / got away | Average: landed | snapped / got away | Experienced: landed | snapped / got away | Seconds (average player, landed) |
 |---|---|---|---|---|---|---|---|
@@ -59,34 +59,34 @@ Share of the fish that bite that are landed, over the species of each water at t
 | Village Pond | calm | 1 | 99% | 100% | 100% | 99% | 100% | 100% | Carbon Spinner + Silver Spoon |
 | Forest River | calm | 1 | 98% | 100% | 100% | 98% | 100% | 100% | Taiga Fly Rod + Copper Spinner |
 | Deep Lake | choppy | 2 | 91% | 98% | 99% | 93% | 98% | 100% | Deep Troller + Silver Spoon |
-| Northern Sea | rough | 3 | 79% | 93% | 98% | 82% | 94% | 98% | Deep Troller + Glow Jig |
-| Taimen Rapids | rough | 4 | 38% | 64% | 86% | 46% | 70% | 89% | Taiga Fly Rod + Silver Spoon |
+| Northern Sea | rough | 3 | 92% | 98% | 100% | 93% | 98% | 100% | Deep Troller + Glow Jig |
+| Taimen Rapids | rough | 4 | 62% | 86% | 97% | 69% | 90% | 97% | Taiga Fly Rod + Silver Spoon |
 | Golden Lake | choppy | 2 | 88% | 97% | 99% | 89% | 96% | 99% | Pearl Master + Silver Spoon |
-| Ancient Swamp | rough | 3 | 73% | 89% | 96% | 77% | 90% | 96% | Ironwood Rod + Copper Spinner |
-| Phantom Waters | rough | 4 | 60% | 83% | 95% | 69% | 88% | 96% | Deep Troller + Glow Jig |
+| Ancient Swamp | rough | 3 | 88% | 96% | 99% | 89% | 96% | 99% | Pearl Master + Silver Spoon |
+| Phantom Waters | rough | 4 | 81% | 94% | 99% | 85% | 95% | 99% | Deep Troller + Glow Jig |
 Before the change every one of these was 100%.
 
 ## 3. Landing success by rarity
 By rarity and water, starter rod (the band a new player has). Each cell is beginner / average / experienced.
 
-| Rarity | calm water (difficulty +0) | choppy water (difficulty +1) | rough water (difficulty +2) |
+| Rarity | calm water (difficulty +0) | choppy water (difficulty +1) | rough water (difficulty +1) |
 |---|---|---|---|
-| Common | 100% / 100% / 100% (d 0) | 99% / 100% / 100% (d 1) | 94% / 100% / 100% (d 2) |
-| Uncommon | 99% / 100% / 100% (d 1) | 94% / 100% / 100% (d 2) | 76% / 95% / 100% (d 3) |
-| Rare | 94% / 100% / 100% (d 2) | 76% / 95% / 100% (d 3) | 50% / 79% / 95% (d 4) |
-| Epic | 76% / 95% / 100% (d 3) | 50% / 79% / 95% (d 4) | 28% / 50% / 76% (d 5) |
+| Common | 100% / 100% / 100% (d 0) | 99% / 100% / 100% (d 1) | 99% / 100% / 100% (d 1) |
+| Uncommon | 99% / 100% / 100% (d 1) | 94% / 100% / 100% (d 2) | 94% / 100% / 100% (d 2) |
+| Rare | 94% / 100% / 100% (d 2) | 76% / 95% / 100% (d 3) | 76% / 95% / 100% (d 3) |
+| Epic | 76% / 95% / 100% (d 3) | 50% / 79% / 95% (d 4) | 50% / 79% / 95% (d 4) |
 | Legendary | 50% / 79% / 95% (d 4) | 28% / 50% / 76% (d 5) | 28% / 50% / 76% (d 5) |
 | Mythic | 28% / 50% / 76% (d 5) | 28% / 50% / 76% (d 5) | 28% / 50% / 76% (d 5) |
 
 Over whole careers (a new player, one sitting a day for 365 days, 20 runs each, buying rods as they can be paid for), by the rule after the change:
 | Rarity | Beginner | Average | Experienced |
 |---|---|---|---|
-| Common | 99% of 329 | 100% of 217 | 100% of 115 |
-| Uncommon | 94% of 1006 | 99% of 866 | 100% of 571 |
-| Rare | 80% of 625 | 93% of 594 | 98% of 489 |
-| Epic | 47% of 205 | 66% of 242 | 86% of 255 |
-| Legendary | 43% of 116 | 66% of 135 | 85% of 155 |
-| Mythic | 43% of 3 | 67% of 2 | 96% of 1 |
+| Common | 99% of 257 | 100% of 121 | 100% of 104 |
+| Uncommon | 98% of 870 | 100% of 589 | 100% of 573 |
+| Rare | 89% of 610 | 97% of 488 | 100% of 492 |
+| Epic | 65% of 272 | 88% of 241 | 98% of 244 |
+| Legendary | 40% of 111 | 63% of 156 | 86% of 167 |
+| Mythic | 34% of 4 | 67% of 2 | 91% of 1 |
 Each cell: share landed, of the number hooked in a year by one player (mean of the runs).
 
 ## 4. Legendary and Mythic fish that get away
@@ -100,16 +100,16 @@ Of the Legendary and Mythic fish that bite, the share that is lost. By location,
 | Northern Sea | 72% / 60% | 50% / 36% | 24% / 14% |
 | Taimen Rapids | 72% / 64% | 50% / 43% | 24% / 16% |
 | Golden Lake | 72% / 62% | 50% / 43% | 24% / 16% |
-| Ancient Swamp | 72% / 63% | 50% / 39% | 24% / 16% |
+| Ancient Swamp | 72% / 63% | 50% / 43% | 24% / 16% |
 | Phantom Waters | 72% / 60% | 50% / 36% | 24% / 14% |
 
 Over the same careers as above (a year, one sitting a day), per player:
 | In a year | Beginner | Average | Experienced |
 |---|---|---|---|
-| Legendary hooked | 116.2 | 134.8 | 155.3 |
-| Legendary lost | 66.2 (57%) | 45.5 (34%) | 22.9 (15%) |
-| Mythic hooked | 3.4 | 1.8 | 1.3 |
-| Mythic lost | 1.9 (57%) | 0.6 (33%) | 0.1 (4%) |
+| Legendary hooked | 110.5 | 155.8 | 167.0 |
+| Legendary lost | 66.0 (60%) | 57.7 (37%) | 24.1 (14%) |
+| Mythic hooked | 3.6 | 2.1 | 1.1 |
+| Mythic lost | 2.4 (66%) | 0.7 (33%) | 0.1 (9%) |
 The three special fish are among these (Golden Koi and Ancient Catfish are Legendary, the Ghost Fish Mythic). A special fish that gets away does not reset or advance its dry-catch counter: the pity that guarantees one after 120 / 160 / 220 dry catches is neither lost nor earned by the lost fight.
 
 ## 5. PEARL per energy
@@ -120,22 +120,22 @@ Net PEARL (after lure wear and rod repair) per point of energy, with the best lo
 | Village Pond | 1 | 26.7 → 21.3 (-20%) | 26.7 → 25.2 (-6%) | 26.7 → 26.4 (-1%) |
 | Forest River | 1 | 37.9 → 30.3 (-20%) | 37.9 → 35.6 (-6%) | 37.9 → 37.3 (-1%) |
 | Deep Lake | 2 | 30.0 → 17.8 (-41%) | 30.0 → 23.8 (-21%) | 30.0 → 27.7 (-8%) |
-| Northern Sea | 3 | 42.7 → 21.0 (-51%) | 42.7 → 31.3 (-27%) | 42.7 → 38.4 (-10%) |
-| Taimen Rapids | 4 | 54.7 → 20.0 (-63%) | 54.7 → 32.3 (-41%) | 54.7 → 46.6 (-15%) |
+| Northern Sea | 3 | 42.7 → 26.4 (-38%) | 42.7 → 34.6 (-19%) | 42.7 → 39.7 (-7%) |
+| Taimen Rapids | 4 | 54.7 → 30.2 (-45%) | 54.7 → 43.6 (-20%) | 54.7 → 51.2 (-6%) |
 | Golden Lake | 2 | 37.0 → 23.3 (-37%) | 37.0 → 30.8 (-17%) | 37.0 → 35.1 (-5%) |
-| Ancient Swamp | 3 | 37.1 → 18.6 (-50%) | 37.1 → 26.5 (-28%) | 37.1 → 32.9 (-11%) |
-| Phantom Waters | 4 | 65.0 → 32.8 (-50%) | 65.0 → 48.2 (-26%) | 65.0 → 58.7 (-10%) |
+| Ancient Swamp | 3 | 37.1 → 24.5 (-34%) | 37.1 → 31.5 (-15%) | 37.1 → 35.4 (-5%) |
+| Phantom Waters | 4 | 65.0 → 42.7 (-34%) | 65.0 → 54.8 (-16%) | 65.0 → 61.5 (-5%) |
 With the starter rod and no lure (no upkeep, so the change is exactly the share of fish lost, weighted by what they sell for):
 | Location | Energy | Beginner | Average | Experienced |
 |---|---|---|---|---|
 | Village Pond | 1 | 23.8 → 16.8 (-29%) | 23.8 → 21.0 (-12%) | 23.8 → 23.2 (-3%) |
 | Forest River | 1 | 30.3 → 23.0 (-24%) | 30.3 → 27.5 (-9%) | 30.3 → 29.7 (-2%) |
 | Deep Lake | 2 | 20.4 → 11.6 (-43%) | 20.4 → 15.3 (-25%) | 20.4 → 18.2 (-11%) |
-| Northern Sea | 3 | 25.4 → 12.0 (-53%) | 25.4 → 17.5 (-31%) | 25.4 → 22.0 (-13%) |
-| Taimen Rapids | 4 | 41.0 → 12.3 (-70%) | 41.0 → 21.9 (-47%) | 41.0 → 32.1 (-22%) |
+| Northern Sea | 3 | 25.4 → 15.1 (-40%) | 25.4 → 19.6 (-23%) | 25.4 → 23.0 (-10%) |
+| Taimen Rapids | 4 | 41.0 → 19.4 (-53%) | 41.0 → 30.3 (-26%) | 41.0 → 37.4 (-9%) |
 | Golden Lake | 2 | 27.4 → 16.1 (-41%) | 27.4 → 21.9 (-20%) | 27.4 → 25.5 (-7%) |
-| Ancient Swamp | 3 | 28.0 → 13.2 (-53%) | 28.0 → 19.2 (-32%) | 28.0 → 24.2 (-14%) |
-| Phantom Waters | 4 | 39.6 → 17.8 (-55%) | 39.6 → 27.2 (-31%) | 39.6 → 34.5 (-13%) |
+| Ancient Swamp | 3 | 28.0 → 17.5 (-37%) | 28.0 → 22.8 (-19%) | 28.0 → 26.1 (-7%) |
+| Phantom Waters | 4 | 39.6 → 24.6 (-38%) | 39.6 → 32.4 (-18%) | 39.6 → 37.0 (-7%) |
 Upkeep does not shrink with the catch: a rod wears and a lure is used by the cast, landed or not. That is why the drop with paid tackle is larger than the share of fish lost.
 
 ## 6. XP
@@ -146,11 +146,11 @@ XP per point of energy with the starter rod, before → after. XP is given for a
 | Village Pond | 7.5 → 7.2 (-3%) | 7.5 → 7.4 (-1%) | 7.5 → 7.5 (-0%) |
 | Forest River | 12.3 → 11.8 (-4%) | 12.3 → 12.2 (-1%) | 12.3 → 12.3 (-0%) |
 | Deep Lake | 5.8 → 4.9 (-15%) | 5.8 → 5.5 (-5%) | 5.8 → 5.7 (-1%) |
-| Northern Sea | 3.9 → 2.7 (-31%) | 3.9 → 3.4 (-13%) | 3.9 → 3.7 (-4%) |
-| Taimen Rapids | 5.8 → 2.1 (-63%) | 5.8 → 3.6 (-38%) | 5.8 → 4.9 (-16%) |
+| Northern Sea | 3.9 → 3.3 (-15%) | 3.9 → 3.7 (-5%) | 3.9 → 3.8 (-1%) |
+| Taimen Rapids | 5.8 → 3.4 (-41%) | 5.8 → 4.9 (-16%) | 5.8 → 5.6 (-4%) |
 | Golden Lake | 6.4 → 5.1 (-20%) | 6.4 → 6.0 (-7%) | 6.4 → 6.3 (-2%) |
-| Ancient Swamp | 4.4 → 2.7 (-39%) | 4.4 → 3.5 (-19%) | 4.4 → 4.0 (-7%) |
-| Phantom Waters | 4.3 → 2.4 (-45%) | 4.3 → 3.4 (-21%) | 4.3 → 4.0 (-7%) |
+| Ancient Swamp | 4.4 → 3.4 (-21%) | 4.4 → 4.0 (-7%) | 4.4 → 4.3 (-2%) |
+| Phantom Waters | 4.3 → 3.3 (-24%) | 4.3 → 3.9 (-9%) | 4.3 → 4.2 (-2%) |
 
 Day on which a level is reached, before → after. A new player, once a day (one sitting in the evening), median of 20 careers of 365 days:
 | Level | Beginner | Average | Experienced |
@@ -160,8 +160,8 @@ Day on which a level is reached, before → after. A new player, once a day (one
 | 5 | 6 → 5 | 5 → 5 | 6 → 5 |
 | 8 | 17 → 13 | 17 → 13 | 17 → 12 |
 | 10 | 30 → 22 | 29 → 21 | 31 → 21 |
-| 12 | 43 → 31 | 42 → 31 | 44 → 30 |
-| 15 | 75 → 50 | 73 → 51 | 76 → 66 |
+| 12 | 43 → 32 | 42 → 31 | 44 → 30 |
+| 15 | 75 → 54 | 73 → 65 | 76 → 63 |
 
 Day on which a level is reached, before → after. A new player, three check-ins (every eight hours: no energy is ever wasted), median of 20 careers of 365 days:
 | Level | Beginner | Average | Experienced |
@@ -170,9 +170,9 @@ Day on which a level is reached, before → after. A new player, three check-ins
 | 3 | 1 → 1 | 1 → 1 | 1 → 1 |
 | 5 | 3 → 2 | 3 → 2 | 2 → 2 |
 | 8 | 8 → 6 | 7 → 5 | 7 → 5 |
-| 10 | 12 → 9 | 12 → 9 | 12 → 8 |
-| 12 | 17 → 13 | 15 → 13 | 16 → 13 |
-| 15 | 30 → 21 | 29 → 21 | 29 → 27 |
+| 10 | 12 → 9 | 12 → 8 | 12 → 8 |
+| 12 | 17 → 13 | 15 → 13 | 16 → 12 |
+| 15 | 30 → 22 | 29 → 27 | 29 → 26 |
 
 Levels come **earlier** after the change, although every water gives less XP per energy than before. The reason is where the model player fishes: it goes where PEARL per energy is best, and with fish to lose that is no longer the rough, expensive water but the calm, cheap one, which happens to give two or three times the XP per point of energy (table above). A player who keeps fishing the rough water for its own sake levels more slowly than before, by the percentages of the first table.
 
@@ -185,10 +185,10 @@ Once a day:
 | Forest River | 3 → 3 | 3 → 2 | 2 → 3 |
 | Deep Lake | 3 → 3 | 3 → 3 | 3 → 3 |
 | Northern Sea | 17 → 13 | 17 → 13 | 17 → 12 |
-| Taimen Rapids | 43 → 31 | 42 → 31 | 44 → 30 |
+| Taimen Rapids | 43 → 32 | 42 → 31 | 44 → 30 |
 | Golden Lake | 4 → 8 | 5 → 5 | 5 → 7 |
-| Ancient Swamp | 19 → 51 | 20 → 53 | 12 → 54 |
-| Phantom Waters | 56 → 171 | 63 → 109 | 51 → 85 |
+| Ancient Swamp | 19 → 129 | 20 → 36 | 12 → 54 |
+| Phantom Waters | 56 → 139 | 63 → 57 | 51 → 68 |
 
 Three check-ins:
 | Water | Beginner | Average | Experienced |
@@ -196,10 +196,10 @@ Three check-ins:
 | Forest River | 1 → 1 | 1 → 1 | 1 → 1 |
 | Deep Lake | 2 → 2 | 2 → 2 | 2 → 2 |
 | Northern Sea | 8 → 6 | 7 → 5 | 7 → 5 |
-| Taimen Rapids | 17 → 13 | 15 → 13 | 16 → 13 |
+| Taimen Rapids | 17 → 13 | 15 → 13 | 16 → 12 |
 | Golden Lake | 2 → 4 | 2 → 2 | 3 → 2 |
-| Ancient Swamp | 6 → 25 | 11 → 32 | 9 → 12 |
-| Phantom Waters | 22 → 61 | 28 → 64 | 25 → 34 |
+| Ancient Swamp | 6 → 99 | 11 → 29 | 9 → 12 |
+| Phantom Waters | 22 → 87 | 28 → 32 | 25 → 36 |
 
 The secret waters in these careers are a rough guide only. The model player hunts one special fish at a time, in whichever of the open waters pays best, and under the new rule it reaches the levels that open new waters sooner and so changes its hunt sooner: most of the delay of Ancient Swamp above is the catfish hunt being dropped for the Ghost Fish, not catfish that got away. What the rule itself costs is measured directly:
 
@@ -208,7 +208,7 @@ Energy spent at one water until its special fish is landed, starter rod, median 
 |---|---|---|---|---|---|
 | Golden Koi | Village Pond, 1 energy a cast | difficulty 4 | 92 (188) → 173 (197) | 92 (188) → 110 (192) | 92 (188) → 89 (187) |
 | Ancient Catfish | Deep Lake, 2 energy a cast | difficulty 5 | 256 (498) → 529 (580) | 256 (498) → 466 (536) | 256 (498) → 319 (516) |
-| Ghost Fish | Northern Sea, 3 energy a cast | difficulty 5 | 567 (1029) → 1257 (1368) | 567 (1029) → 1037 (1137) | 567 (1029) → 776 (1068) |
+| Ghost Fish | Northern Sea, 3 energy a cast | difficulty 5 | 567 (1029) → 1089 (1173) | 567 (1029) → 992 (1083) | 567 (1029) → 776 (1053) |
 A day gives 48 energy to somebody who never lets the bar fill up and 20 to somebody who empties it once a day.
 
 ## 8. Time to buy the tackle
@@ -219,31 +219,31 @@ Once a day:
 |---|---|---|---|---|
 | Carbon Spinner | 1,500 | 4 → 6 | 5 → 5 | 5 → 5 |
 | Ironwood Rod | 4,000 | 9 → 11 | 8 → 11 | 9 → 10 |
-| Taiga Fly Rod | 12,000 | 24 → 34 | 25 → 29 | 22 → 25 |
-| Deep Troller | 30,000 | 53 → 84 | 54 → 68 | 51 → 54 |
-| Pearl Master | 150,000 | 136 → 280 | 136 → 203 | 136 → 159 |
+| Taiga Fly Rod | 12,000 | 24 → 35 | 25 → 26 | 22 → 23 |
+| Deep Troller | 30,000 | 53 → 82 | 54 → 57 | 51 → 53 |
+| Pearl Master | 150,000 | 136 → 252 | 136 → 169 | 136 → 145 |
 
 Three check-ins:
 | Rod | Price | Beginner | Average | Experienced |
 |---|---|---|---|---|
 | Carbon Spinner | 1,500 | 2 → 2 | 2 → 2 | 2 → 2 |
 | Ironwood Rod | 4,000 | 4 → 5 | 4 → 4 | 4 → 5 |
-| Taiga Fly Rod | 12,000 | 9 → 13 | 11 → 11 | 11 → 11 |
-| Deep Troller | 30,000 | 21 → 35 | 21 → 28 | 22 → 23 |
-| Pearl Master | 150,000 | 56 → 109 | 56 → 93 | 57 → 64 |
+| Taiga Fly Rod | 12,000 | 9 → 14 | 11 → 11 | 11 → 11 |
+| Deep Troller | 30,000 | 21 → 33 | 21 → 25 | 22 → 23 |
+| Pearl Master | 150,000 | 56 → 115 | 56 → 70 | 57 → 63 |
 
 What a year of one sitting a day adds up to, before → after:
 | In a year | Beginner | Average | Experienced |
 |---|---|---|---|
-| Casts | 2098 → 3176 | 2096 → 2861 | 2056 → 2179 |
-| Fish landed | 1518 → 1917 | 1529 → 1875 | 1498 → 1518 |
-| Fish lost in the fight | 0 → 368 | 0 → 181 | 0 → 69 |
-| PEARL from fish | 616,922 → 276,235 | 627,672 → 419,976 | 621,380 → 539,484 |
-| Minutes at the water per sitting | 2.8 → 3.7 | 2.3 → 3.2 | 1.9 → 2.3 |
+| Casts | 2098 → 2980 | 2096 → 2191 | 2056 → 2163 |
+| Fish landed | 1518 → 1872 | 1529 → 1496 | 1498 → 1551 |
+| Fish lost in the fight | 0 → 252 | 0 → 102 | 0 → 30 |
+| PEARL from fish | 616,922 → 306,998 | 627,672 → 485,588 | 621,380 → 588,843 |
+| Minutes at the water per sitting | 2.8 → 3.5 | 2.3 → 2.5 | 1.9 → 2.3 |
 
 ## 9. Other fights the judge could be given
-Not applied anywhere: a way to weigh the recommendations below. How hard a fish fights is decided by the reel judge (rarity + the water tier it was deployed with). A judge with other numbers is a new small contract attached over still water, not an upgrade of the game. Share of bites landed with the starter rod, beginner / average / experienced:
-| Location | As designed | Gentler rough water | Capped at 4 | Both |
+A way to weigh the recommendations above: "Now" is the judge attached on Fluent Testnet, "First judge" the one it replaced, the other two are not applied anywhere. How hard a fish fights is decided by the reel judge (rarity + what it was deployed to add for each water). A judge with other numbers is a new small contract attached over still water, not an upgrade of the game. Share of bites landed with the starter rod, beginner / average / experienced:
+| Location | First judge | Now | First judge, capped at 4 | Now, capped at 4 |
 |---|---|---|---|---|
 | Village Pond | 99% / 100% / 100% | 99% / 100% / 100% | 99% / 100% / 100% | 99% / 100% / 100% |
 | Forest River | 98% / 100% / 100% | 98% / 100% / 100% | 98% / 100% / 100% | 98% / 100% / 100% |
@@ -254,15 +254,15 @@ Not applied anywhere: a way to weigh the recommendations below. How hard a fish 
 | Ancient Swamp | 73% / 89% / 96% | 88% / 96% / 99% | 76% / 93% / 99% | 88% / 96% / 99% |
 | Phantom Waters | 60% / 83% / 95% | 81% / 94% / 99% | 63% / 87% / 98% | 82% / 95% / 99% |
 Legendary and Mythic fish lost, starter rod, beginner / average / experienced:
-| Water | As designed | Gentler rough water | Capped at 4 | Both |
+| Water | First judge | Now | First judge, capped at 4 | Now, capped at 4 |
 |---|---|---|---|---|
 | calm | 50% / 21% / 5% | 50% / 21% / 5% | 50% / 21% / 5% | 50% / 21% / 5% |
 | choppy | 72% / 50% / 24% | 72% / 50% / 24% | 50% / 21% / 5% | 50% / 21% / 5% |
 | rough | 72% / 50% / 24% | 72% / 50% / 24% | 50% / 21% / 5% | 50% / 21% / 5% |
-- **As designed**: rarity + water tier (0 / 1 / 2), at most 5.
-- **Gentler rough water**: rough water adds 1, like choppy water, instead of 2.
-- **Capped at 4**: rarity + water tier, at most 4: no fight is harder than a Legendary fish in calm water.
-- **Both**: rough water adds 1, and at most 4.
+- **First judge**: rarity + water tier (0 / 1 / 2), at most 5. Attached on Fluent Testnet on 26 November 2026 and replaced the same day.
+- **Now**: rough water adds 1, like choppy water, instead of 2; at most 5. The judge attached now, and the rule every other section of this file uses.
+- **First judge, capped at 4**: rarity + water tier, at most 4: no fight is harder than a Legendary fish in calm water.
+- **Now, capped at 4**: rough water adds 1, and at most 4.
 
 ## 10. What did not change
 - **The hook.** How fast a hook is set cannot be checked by a contract, so a missed hook is still another bite of the same fish, and the fourth bite has no window. It costs time only: the beginner misses 6% of the hooks at difficulty 0 and 23% at 5. A fish has 10 minutes (600 blocks) from the cast to be landed, which is far more than three missed hooks and a fight of at most 62.4 seconds take.

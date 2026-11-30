@@ -22,7 +22,7 @@ import { createPublicClient, encodeFunctionData, http, pad, toHex, type Hex } fr
 import { describe, expect, it } from 'vitest';
 import { gameLensAbi, reelJudgeAbi } from '../src/abi';
 import { castFight } from '../src/game/chainOutcome';
-import { LOCATIONS } from '../src/game/content';
+import { LOCATIONS, fightTier } from '../src/game/content';
 import { MAX_TICKS, botInputs, packInputs, replayFight } from '../src/game/fight';
 import { huntHit } from '../src/game/hunt';
 import { CAST_OF_SELECTOR, decodePlayerView, releaseOf, type GameRelease } from '../src/game/release';
@@ -132,7 +132,7 @@ describe.skipIf(!dep.reelJudge)('the deployed reel judge', () => {
       [0, 5, 11, 17, 23, catalog.species.length - 1].map((speciesId, k) => ({ loc, locationId, speciesId, rodCatch: rods[(locationId + k) % rods.length], seed: BigInt(locationId * 1_000 + k * 37 + 1) })),
     );
     for (const c of cases) {
-      const mine = castFight(c.seed, catalog.species[c.speciesId].rarity, c.loc.tier, c.rodCatch);
+      const mine = castFight(c.seed, catalog.species[c.speciesId].rarity, fightTier(c.loc), c.rodCatch);
       const [seed, difficulty, green] = await pub.readContract({ ...judge, functionName: 'fightOf', args: [c.seed, BigInt(c.speciesId), BigInt(c.locationId), BigInt(c.rodCatch)] });
       expect({ seed, difficulty: Number(difficulty), green: Number(green) }, `the fight of species ${c.speciesId} at ${c.loc.name}, rod catch ${c.rodCatch}`).toEqual(mine);
       fights++;

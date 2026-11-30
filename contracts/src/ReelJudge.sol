@@ -35,8 +35,9 @@ contract ReelJudge is IReelJudge {
     IFightVerifier public immutable verifier;
     FishNFT public immutable fishNft;
 
-    /// @notice How rough each water is, four bits per location id: added to the fish's rarity to get the
-    ///         difficulty of its fight. A location the judge does not know is calm water (0).
+    /// @notice What each water adds to the difficulty of a fight, four bits per location id: added to the fish's
+    ///         rarity. A location the judge does not know is calm water (0). The numbers of a deployment are
+    ///         script/GameSetup.sol, LOCATION_TIERS.
     uint256 public immutable tiers;
 
     // The green band, in gauge units (100_000 = the whole gauge). The web client's numbers

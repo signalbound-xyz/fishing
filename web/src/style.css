@@ -1949,6 +1949,14 @@ div.item {
   transform: translateY(2px);
   filter: brightness(1.15);
 }
+/* the count before a fight: the button is there to be found, and does nothing yet */
+.reel-hold.wait,
+.reel-hold.wait.down {
+  opacity: 0.45;
+  filter: saturate(0.4);
+  transform: none;
+  cursor: default;
+}
 @media (prefers-reduced-motion: reduce) {
   .haul-fish.pulling {
     animation: none;

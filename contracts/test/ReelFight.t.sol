@@ -611,8 +611,8 @@ contract ReelFightTest is BaseTest {
     // ------------------------------------------------------------------ the judge's own arithmetic
 
     function test_theFightOfACastIsWhatTheClientPlays() public view {
-        // difficulty: rarity + how rough the water is, five at most
-        uint8[8] memory tier = [0, 0, 1, 2, 2, 1, 2, 2];
+        // difficulty: rarity + what the water adds (rough water no more than choppy water), five at most
+        uint8[8] memory tier = [0, 0, 1, 1, 1, 1, 1, 1];
         for (uint256 loc; loc < 8; loc++) {
             for (uint256 id; id < fish.speciesCount(); id++) {
                 (, uint256 d,) = reelJudge.fightOf(1, id, loc, 0);

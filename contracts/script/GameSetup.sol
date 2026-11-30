@@ -46,10 +46,14 @@ library GameSetup {
     uint16 internal constant MOVING = RIVER | RAPIDS;
     uint16 internal constant DEEP = LAKE | SEA | PHANTOM;
 
-    /// @notice How rough each water is, four bits per location id (ReelJudge.tiers): pond 0, river 0, lake 1,
-    ///         sea 2, rapids 2, golden lake 1, swamp 2, phantom waters 2. The web client's `tier` of a location
-    ///         (web/src/game/content.ts); it is added to a fish's rarity to get the difficulty of its fight.
-    uint256 internal constant LOCATION_TIERS = 0x22122100;
+    /// @notice How much each water adds to the difficulty of a reel fight, four bits per location id
+    ///         (ReelJudge.tiers): pond 0, river 0, and 1 for every other water. It is the web client's `fightTier`
+    ///         of a location (web/src/game/content.ts): the water's own tier (calm 0, choppy 1, rough 2), with
+    ///         rough water counted as choppy. It is added to a fish's rarity to get the difficulty of its fight.
+    /// @dev The first judge (Fluent Testnet, 26 November 2026) had rough water add 2: 0x22122100. In the balance
+    ///      simulation that lost a beginner six bites in ten at Taimen Rapids (web/REEL_BALANCE.md). Other numbers
+    ///      are another judge, attached over still water (script/ReelJudge.s.sol); the game is not upgraded.
+    uint256 internal constant LOCATION_TIERS = 0x11111100;
 
     /// @notice The judge of the reel fight for this catalog (src/ReelJudge.sol). Deploying it changes nothing:
     ///         the game asks it only once it is attached (FishingGame.setReelJudge, with no cast in the water).

@@ -5,7 +5,7 @@ import { greenWidth } from './minigame';
 import { RODS } from '../tackle/catalog';
 import { currentTotals } from './actions';
 import { freshSave } from './save';
-import { BLEND_PRIZE, LOCATIONS, SPECIALS, SPECIES } from './content';
+import { BLEND_PRIZE, LOCATIONS, SPECIALS, SPECIES, fightTier } from './content';
 import vectors from './fixtures/outcomes.json';
 
 /** The catalog as the client knows it (play/chain.ts checks it against the contracts at start-up). */
@@ -19,7 +19,7 @@ function catalog(blendChancePpm: number): ChainCatalog {
     })),
     species: SPECIES.map((s) => ({ rarity: s.rarity, minWeight: s.minWeight, maxWeight: s.maxWeight, hidden: !!s.hidden })),
     specials: SPECIALS.map((s) => ({ speciesId: s.speciesId, chancePpm: Math.round(s.chance * 1_000_000), pity: s.pity })),
-    tiers: LOCATIONS.map((l) => l.tier),
+    tiers: LOCATIONS.map(fightTier),
   };
 }
 
