@@ -515,6 +515,10 @@ never reads the new slot. With the hunt still attached to old code, `hunt.cast` 
 base chance 1 in 125, best tackle 1 in 42, 1,000 BLEND. For another crowd take the base chance from the balance
 report, and change the prize to what the sponsor actually holds.
 
+`contracts/script/seasons/stray-taimen-2.json` is the same season with the base chance raised to 1 in 50 (best
+tackle 1 in 17), for a testnet where a whole week saw three seasonal casts. The script has no step for
+`rollOver`; the sponsor sends it directly: `cast send <hunt> "rollOver(uint256,uint256)" <ended id> <next id>`.
+
 ## The client
 
 - **Season Hunt** is its own page (`#/hunt`) and the one competition in the navigation (Pond, Season Hunt,
@@ -751,3 +755,11 @@ Run on 24 November 2026, before the deployment; none of them sent anything to a 
 - `SeasonHunt` deployed and attached; season 0 announced from `stray-taimen.json` and funded by the owner's
   address with 1,000 Mock BLEND (the testnet's BLEND is a mock that anyone can mint; the prize was minted for
   this).
+
+**Season 1, 2 December 2026**, at the owner's request ("a new season", the same hunt with a higher chance):
+
+- season 0 ended on 1 December with 3 attempts and no hit, its 1,000 Mock BLEND still in escrow;
+- season 1 announced from `stray-taimen-2.json` (block 44,242,758): The Stray Taimen again, 2 December 18:00 UTC
+  to 9 December 18:00 UTC, base chance 1 in 50, everything else as season 0;
+- the prize of season 0 moved into it with `rollOver(0, 1)` (block 44,242,776): no BLEND was minted or left the
+  contract, and the sponsor is the owner's address as before.
