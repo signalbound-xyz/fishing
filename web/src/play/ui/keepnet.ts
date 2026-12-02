@@ -7,6 +7,7 @@ import { LOCATIONS, SPECIES } from '../../game/content';
 import type { FishInstance } from '../../game/types';
 import { RARITY_CLASS, RARITY_NAMES } from '../../i18n';
 import { fmtWeight, h, mount, sigOf } from '../../ui/dom';
+import { panelSkeleton, whilePlayerLoads } from './skeleton';
 import { dropdown } from '../../ui/dropdown';
 import { toast } from '../../ui/toast';
 import { fishArt } from '../fishSprite';
@@ -32,6 +33,7 @@ export function initKeepnet(host: HTMLElement): () => void {
     host,
     () => sigOf(rev(), ui, [...selected], confirming),
     () => render(rerender),
+    whilePlayerLoads(() => panelSkeleton('Loading your keepnet', { line: 'Fish: 00 · worth 0,000 PEARL', boxes: 4, height: 72 })),
   );
   return rerender;
 }

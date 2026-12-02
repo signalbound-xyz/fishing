@@ -10,6 +10,7 @@ import { EXPLORER_URL } from '../../config';
 import { LOCATIONS, QUALITIES, SPECIES } from '../../game/content';
 import { PULL, MAX_TICKS, TICK_MS, U, WARN, fightBand, fightParams, fightStart, fightTick, packInputs, pointsFor, type FightParams, type FightState } from '../../game/fight';
 import { openFluentConnect } from '../../fluent';
+import { blankBtn, playerWaits } from './skeleton';
 import { RARITY_CLASS } from '../../i18n';
 import { WaterScene } from '../../scene';
 import { emit, state } from '../../store';
@@ -94,7 +95,7 @@ export function initCup(root: HTMLElement): () => void {
 
   const sig = (): string => {
     const c = current();
-    return sigOf(cups.rev, c?.id, c ? cupStage(c, Date.now()) : '', phase, state.wallet?.address, visible(), entering);
+    return sigOf(cups.rev, c?.id, c ? cupStage(c, Date.now()) : '', phase, state.wallet?.address, visible(), entering, playerWaits());
   };
   const renderControls = mount(controlsHost, sig, controlsView);
   const renderSide = mount(sideHost, sig, sideView);
@@ -525,7 +526,11 @@ function controlsView(): HTMLElement[] {
   let button: HTMLElement;
   let info: string;
   let warn = false;
-  if (!connected) {
+  if (playerWaits()) {
+    // who is fishing is not known yet: neither the way in nor a Cast
+    button = blankBtn('Connect to cast', 'btn btn-cast');
+    info = '';
+  } else if (!connected) {
     // nobody is signed in: the big button is the way in, not a dead Cast
     button = h('button', { class: 'btn btn-cast btn-wallet', attrs: { type: 'button' }, onclick: openFluentConnect }, icon('bobber'), 'Connect to cast');
     info = '';

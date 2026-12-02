@@ -8,6 +8,7 @@ import { achievements, collectorStats } from '../../game/progress';
 import { COUNTED_CATCHES, SETTLEMENT_ENABLED, WEEKLY_REWARDS, standings, weekEnd, weekId, weekStart, weekTotal } from '../../game/tournament';
 import { RARITY_CLASS } from '../../i18n';
 import { fmtWeight, h, mount, sigOf } from '../../ui/dom';
+import { panelSkeleton, whilePlayerLoads } from './skeleton';
 import { EXPLORER_URL } from '../../config';
 import { world } from '../chain';
 import { CHAIN } from '../ops';
@@ -32,6 +33,8 @@ export function initRanks(host: HTMLElement): () => void {
     host,
     () => sigOf(rev(), view, weekId(Date.now()), Math.floor(Date.now() / 60_000), world.standings, world.history, state.wallet?.address, claimsSig()),
     () => render(rerender),
+    // "your week", "you" in the tables and what is yours to claim all wait for the player
+    whilePlayerLoads(() => panelSkeleton('Loading the ranks', { line: 'Your week · resets in 0h 00m', boxes: 3, height: 96 })),
   );
   return rerender;
 }

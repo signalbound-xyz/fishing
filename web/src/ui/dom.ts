@@ -58,14 +58,24 @@ export function setTip(el: Element, text: string): void {
   el.setAttribute(named, text);
 }
 
-/** Re-render `el` only when the signature changes (keeps focus/inputs stable across block ticks). */
-export function mount(el: HTMLElement, sig: () => string, render: () => Child | Child[]): () => void {
+/** What `mount` draws instead of the view while `wait()` holds: a skeleton for data that is still on its way. */
+export interface Waiting {
+  wait: () => boolean;
+  view: () => Child | Child[];
+}
+
+/**
+ * Re-render `el` only when the signature changes (keeps focus/inputs stable across block ticks). With `waiting`,
+ * the view is not asked for anything while `waiting.wait()` holds: `waiting.view()` is drawn once in its place.
+ */
+export function mount(el: HTMLElement, sig: () => string, render: () => Child | Child[], waiting?: Waiting): () => void {
   let last = '\u0000';
   return () => {
-    const s = sig();
+    const held = !!waiting && waiting.wait();
+    const s = held ? '\u0001waiting' : sig();
     if (s === last) return;
     last = s;
-    const out = render();
+    const out = held ? waiting!.view() : render();
     el.replaceChildren(...(Array.isArray(out) ? out : [out]).filter((c): c is Node | string => !!c || c === '').map((c) => (typeof c === 'number' ? String(c) : c)));
   };
 }

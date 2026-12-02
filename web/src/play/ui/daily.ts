@@ -8,6 +8,7 @@ import { friendlyError } from '../../errors';
 import { openFluentConnect } from '../../fluent';
 import { state } from '../../store';
 import { h, mount, segBar, sigOf } from '../../ui/dom';
+import { panelSkeleton, whilePlayerLoads } from './skeleton';
 import { toast } from '../../ui/toast';
 import { claimDailyReward } from '../claims';
 import { dailyView, takeCompletions, type DailyView } from '../daily';
@@ -32,6 +33,7 @@ export function initDaily(host: HTMLElement, pondBusy: () => boolean): () => voi
       return sigOf(rev(), state.wallet?.address, v.status, v.day, v.stale, v.streak, v.streakOpen, v.set?.challenges.map((c) => c.id), v.progress?.each, v.resetIn > 60 ? Math.floor(v.resetIn / 60) : v.resetIn, busy(), getSave().location, rewardSig(rewardView(v)));
     },
     render,
+    whilePlayerLoads(() => panelSkeleton('Loading your challenges', { line: 'Three challenges a day', boxes: 3, height: 104 })),
   );
 }
 

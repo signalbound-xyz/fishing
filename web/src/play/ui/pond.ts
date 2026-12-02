@@ -15,6 +15,8 @@ import {
   castBlocker,
   currentTotals,
   energyNow,
+  energyWait,
+  refillPrice,
   hookFish,
   landFish,
   landPrize,
@@ -61,6 +63,7 @@ import { lureSprite, rodSprite } from '../../tackle/sprites';
 import { fmtWeight, h, icon, mount, segBar, sigOf } from '../../ui/dom';
 import { dropdown } from '../../ui/dropdown';
 import { openFluentConnect } from '../../fluent';
+import { blank, blankBox, blankBtn, whilePlayerLoads } from './skeleton';
 import { toast } from '../../ui/toast';
 import { fishArt } from '../fishSprite';
 import { blocksUntilExpiry, fightBlocksLeft, haulCall, outcomeOf, previewCast, reelCall, tx, waitPastBlock, world, type Preview } from '../chain';
@@ -117,7 +120,7 @@ export function initPond(sceneHost: HTMLElement, controlsHost: HTMLElement): () 
   window.addEventListener('pointerup', () => (holding = false));
   window.addEventListener('blur', () => (holding = false));
 
-  const renderControls = mount(controlsHost, () => sigOf(rev(), phase, viewLoc, energyNow(getSave(), Date.now()), state.wallet?.address, dailyBadge(), huntStripSig(), world.castingPaused, world.fights.on), renderControlsView);
+  const renderControls = mount(controlsHost, () => sigOf(rev(), phase, viewLoc, energyNow(getSave(), Date.now()), state.wallet?.address, dailyBadge(), huntStripSig(), world.castingPaused, world.fights.on), renderControlsView, whilePlayerLoads(controlsSkeleton));
   return () => {
     renderControls();
     resumeChainCast();
@@ -1208,6 +1211,35 @@ function locationInfo(id: number): HTMLElement {
 
 const signed = (n: number): string => (n > 0 ? `+${n}` : String(n));
 
+/**
+ * The controls while the player's state is on its way: the same three blocks, with the names of the waters (they
+ * are the same for everybody) and blank boxes for what is the player's own: the cast, the locks, the tackle.
+ */
+function controlsSkeleton(): HTMLElement[] {
+  const tile = (k: string): HTMLElement => h('div', { class: 'tk-big' }, h('span', { class: 'k', text: k }), blank('00%', 'v'), blank('from the lure', 'd'));
+  return [
+    h('div', { class: 'cast-row', attrs: { 'aria-busy': 'true', 'aria-label': 'Loading your game', role: 'status' } }, blankBtn('Connect to cast', 'btn btn-cast'), h('div', { class: 'cast-info' }, h('div', null, blank('Costs 1 energy · you have 20')))),
+    h(
+      'section',
+      { class: 'picker', attrs: { 'aria-busy': 'true' } },
+      h('h3', { text: 'Location' }),
+      h(
+        'div',
+        { class: 'spots' },
+        LOCATIONS.map((loc) => h('button', { class: 'spot', disabled: true, attrs: { type: 'button' } }, h('span', { class: 'spot-name', text: loc.name }), h('span', { class: 'spot-meta' }, blank('locked')))),
+      ),
+      blankBox(104),
+    ),
+    h(
+      'section',
+      { class: 'picker', attrs: { 'aria-busy': 'true' } },
+      h('div', { class: 'picker-head' }, h('h3', { text: 'Tackle' }), h('a', { class: 'link', text: 'Tackle shop →', attrs: { href: '#/tackle' } })),
+      h('div', { class: 'gear' }, blankBox(84), blankBox(84)),
+      h('div', { class: 'tk-lo-out bonus-row' }, tile('Bite chance'), tile('Green zone'), tile('Rare odds'), tile('Fish weight')),
+    ),
+  ];
+}
+
 function renderControlsView(): HTMLElement[] {
   const s = getSave();
   const now = Date.now();
@@ -1219,6 +1251,20 @@ function renderControlsView(): HTMLElement[] {
   const reason = guest ? null : CHAIN && world.castingPaused ? 'Casting is paused for maintenance. It will be back shortly.' : castBlocker(s, now);
   const cost = LOCATIONS[s.location].energyCost;
   const hunting = guest ? null : huntCastArmed();
+  // short of energy: when there will be enough, and what can be done before that
+  let energyHint: string | null = null;
+  const have = energyNow(s, now);
+  if (!guest && !busy && reason?.startsWith('Not enough energy') && have < cost) {
+    const at = new Date(now + energyWait(s, now, cost) * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const cheaper = LOCATIONS.filter((l) => l.energyCost <= have && canEnter(s, l)).map((l) => l.name);
+    const every = Math.round(TUNING.energyRegenSeconds / 60);
+    const price = refillPrice(s, now);
+    const ways = [
+      s.pearl >= price ? `refill the bar now for ${pearl(price)} PEARL (Refill, top right)` : null,
+      cheaper.length ? `fish ${cheaper.slice(0, 2).join(' or ')}, where a cast costs ${LOCATIONS.find((l) => l.name === cheaper[0])!.energyCost}` : null,
+    ].filter((w): w is string => !!w);
+    energyHint = `You will have enough at ${at}: energy comes back 1 every ${every} min.` + (ways.length ? ` Or ${ways.join(', or ')}.` : '');
+  }
   out.push(
     h(
       'div',
@@ -1233,6 +1279,7 @@ function renderControlsView(): HTMLElement[] {
             'div',
             { class: 'cast-info' },
             h('div', { class: reason && !busy ? 'warn' : 'muted', text: busy ? 'Press Hook! the moment the float dips, then hold to reel (Space works too)' : reason ?? `Costs ${cost} energy · you have ${energyNow(s, now)}` }),
+            energyHint ? h('div', { class: 'cast-rule', text: energyHint }) : null,
             // said before the cast, not in the middle of the fight: what losing it costs
             !CHAIN || world.fights.on ? h('div', { class: 'cast-rule', text: 'One fight per fish: if the needle reaches the end of the red the line snaps, and that fish is gone for good.' }) : null,
           ),

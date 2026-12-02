@@ -7,7 +7,8 @@
  * the same way.
  *
  * Touch has no hover: there a tap on a disabled control shows its hint for a few seconds, since that is the one
- * place a tap does nothing else. Enabled controls just do their thing.
+ * place a tap does nothing else. Enabled controls just do their thing, except one that exists only to be asked
+ * (`data-tip-tap`, the "!" mark): a tap on it shows its hint the same way.
  */
 import { TIP, setTip } from './dom';
 
@@ -94,7 +95,7 @@ export function initTooltips(): void {
     const el = holder(e.target);
     if (e.pointerType === 'touch') {
       // a tap: only where it would otherwise do nothing
-      if (!el || !isOff(el)) return hide();
+      if (!el || !(isOff(el) || el.hasAttribute('data-tip-tap'))) return hide();
       show(el);
       window.clearTimeout(timer);
       timer = window.setTimeout(hide, TOUCH_MS);
@@ -114,7 +115,7 @@ export function initTooltips(): void {
   });
   // pressing a button answers the question the hint was answering
   document.addEventListener('pointerdown', (e) => {
-    if (e.pointerType !== 'touch' && owner && !isOff(owner)) hide();
+    if (e.pointerType !== 'touch' && owner && !isOff(owner) && !owner.hasAttribute('data-tip-tap')) hide();
   });
   document.addEventListener('focusin', (e) => {
     const el = holder(e.target);

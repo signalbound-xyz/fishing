@@ -10,8 +10,9 @@ import { initCollection } from './ui/collection';
 import { initCup, tickCup } from './ui/cup';
 import { initHunt, tickHunt } from './ui/hunt';
 import { dailyBadge, initDaily } from './ui/daily';
-import { initLocalHeader, tickLocalHeader } from './ui/header';
+import { initLocalHeader, playerExpected, tickLocalHeader } from './ui/header';
 import { initKeepnet } from './ui/keepnet';
+import { atLanding, initLanding } from './ui/landing';
 import { initPond, pondBusy, tickPond } from './ui/pond';
 import { initRanks, tickRanks } from './ui/ranks';
 import { initProfile } from './ui/profile';
@@ -87,6 +88,7 @@ function selectTab(k: Tab): void {
   (Object.keys(panels) as Tab[]).forEach((p) => panels[p].classList.toggle('hidden', p !== k));
 }
 
+const landingEl = h('main', { class: 'landing hidden' });
 const tackleEl = h('main', { class: 'tackle hidden' });
 const cupEl = h('main', { class: 'layout cup hidden' });
 const huntEl = h('main', { class: 'layout hunt hidden' });
@@ -101,6 +103,7 @@ const pondEl = h(
 
 app.append(
   headerEl,
+  landingEl,
   pondEl,
   huntEl,
   cupEl,
@@ -118,13 +121,25 @@ app.append(
 );
 selectTab(tab);
 
+/** The front page is for visitors: with a player signed in (or on the way in) the bare address is the pond. */
+function skipLanding(): boolean {
+  if (!atLanding() || !playerExpected(Date.now())) return false;
+  history.replaceState(null, '', '#/');
+  return true;
+}
+
 function route(): void {
+  skipLanding();
   const tackle = location.hash === '#/tackle';
   const cup = location.hash === '#/cup';
   const hunt = location.hash === '#/hunt';
   const stats = location.hash === '#/stats';
   const profile = location.hash === '#/profile';
-  pondEl.classList.toggle('hidden', tackle || cup || hunt || stats || profile);
+  // entering the site with no page in the address opens the landing; the pond is `#/`
+  const landing = atLanding();
+  landingEl.classList.toggle('hidden', !landing);
+  document.body.classList.toggle('at-landing', landing);
+  pondEl.classList.toggle('hidden', landing || tackle || cup || hunt || stats || profile);
   statsEl.classList.toggle('hidden', !stats);
   profileEl.classList.toggle('hidden', !profile);
   // the history by water is read from the chain only while its page is open
@@ -187,12 +202,20 @@ const renders = [
   initTrophies(panels.trophy),
   initRanks(panels.ranks),
   initTackle(tackleEl, true),
+  initLanding(landingEl),
   initHunt(huntEl),
   initCup(cupEl),
   initStats(statsEl),
   initProfile(profileEl),
 ];
-subscribe(() => renders.forEach((r) => r()));
+subscribe(() => {
+  // the sign-in can finish while the front page is open
+  if (skipLanding()) {
+    route();
+    window.scrollTo(0, 0);
+  }
+  renders.forEach((r) => r());
+});
 route();
 setInterval(() => {
   // a new UTC day: the local game turns the page itself, on the contracts the player's state is read again

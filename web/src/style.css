@@ -1633,6 +1633,27 @@ div.item {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 10px;
 }
+/* the chosen tackle in the chosen water, on one line; each number explains itself on hover, focus or tap */
+.tk-lo-stats {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 22px;
+  font-size: 13px;
+}
+.tk-stat {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 7px;
+  cursor: help;
+}
+.tk-stat .k {
+  color: var(--muted);
+}
+.tk-stat .v {
+  font-weight: 700;
+  color: var(--accent-hi);
+}
 .tk-big {
   display: flex;
   flex-direction: column;
@@ -1654,11 +1675,6 @@ div.item {
 .tk-big .d {
   font-size: 12px;
   color: var(--muted);
-}
-.tk-note {
-  margin: 10px 0 0;
-  font-size: 12px;
-  color: var(--dim);
 }
 
 @media (max-width: 720px) {
@@ -2821,6 +2837,24 @@ div.item {
   background: color-mix(in srgb, var(--pearl) 12%, var(--panel));
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pearl) 45%, var(--panel));
 }
+/* a "!" that holds a note: hover, focus or tap shows it (ui/tooltip.ts) */
+.hint-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  font: 700 12px/1 var(--font-body);
+  color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 12%, var(--panel));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 55%, var(--panel));
+  cursor: help;
+}
+.hint-mark:hover,
+.hint-mark:focus-visible {
+  background: color-mix(in srgb, var(--warn) 24%, var(--panel));
+}
 .xc-row {
   display: flex;
   align-items: flex-end;
@@ -3273,21 +3307,42 @@ div.item {
   }
 }
 
-/* ============================================================ loading blocks (header)
-   A value that has not arrived yet: its box keeps the size of the text it will hold, the text itself is hidden. */
-.stats .skel,
-.stats .btn.skel:disabled {
-  color: transparent;
-  background: var(--line-soft);
+/* ============================================================ loading blocks
+   A value that has not arrived yet: its box keeps the size of the text it will hold, the text itself is hidden.
+   Used wherever the page shows the signed-in player's own state (play/ui/skeleton.ts). */
+.skel,
+.btn.skel:disabled {
+  color: transparent !important;
+  background: var(--line-soft) !important;
   cursor: default;
   user-select: none;
   animation: skel 0.8s steps(4, end) infinite alternate;
 }
-.stats .btn.skel:disabled {
+.skel > * {
+  visibility: hidden;
+}
+.btn.skel:disabled {
   box-shadow: 0 0 0 2px var(--bg-deep);
+  opacity: 1;
+  filter: none;
 }
 .stats .segbar.skel {
-  background: var(--bg-deep);
+  background: var(--bg-deep) !important;
+}
+.stats .segbar.skel > * {
+  visibility: visible;
+}
+.sk-box {
+  display: block;
+  width: 100%;
+}
+/* a blank value inside a tile is as wide as its text, not as the tile */
+.tk-big .skel {
+  align-self: flex-start;
+}
+.sk-panel {
+  display: grid;
+  gap: 8px;
 }
 @keyframes skel {
   to {
@@ -3295,8 +3350,8 @@ div.item {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .stats .skel,
-  .stats .btn.skel:disabled {
+  .skel,
+  .btn.skel:disabled {
     animation: none;
   }
 }
@@ -4682,10 +4737,53 @@ button.link {
     'note b';
   gap: 0 8px;
   align-items: center;
+  width: 100%;
   padding: 6px 8px 5px;
+  border: 0;
   background: var(--bg-deep);
   box-shadow: inset 0 0 0 1px var(--line-soft);
+  color: inherit;
+  font: inherit;
   font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.hunt-opt:hover:not(.on) {
+  box-shadow: inset 0 0 0 1px var(--dim);
+}
+.hunt-opt:focus-visible {
+  outline: 2px solid var(--r4);
+  outline-offset: 1px;
+}
+.hunt-try {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+/* loading: a row cannot be tried yet, and a blank block is as wide as its text, not as its grid cell */
+.hunt-opt:disabled {
+  cursor: default;
+}
+.hunt-opt:disabled:hover {
+  box-shadow: inset 0 0 0 1px var(--line-soft);
+}
+.hunt-tackle .skel {
+  justify-self: start;
+}
+.hunt-tackle .tk-big .skel,
+.hunt-tackle .hunt-opt .skel {
+  align-self: flex-start;
+  color: transparent;
+}
+.hunt-tackle .hunt-opt .skel {
+  align-self: center;
+}
+.hunt-try b {
+  color: var(--text);
+  font-weight: 600;
 }
 .hunt-opt .n {
   grid-area: n;
@@ -4712,7 +4810,7 @@ button.link {
 .hunt-opt.on {
   box-shadow: inset 0 0 0 1px var(--r4);
 }
-.hunt-opt.on .note {
+.hunt-opt.mine .note {
   color: var(--r4);
 }
 .hunt-opt.locked .n {
@@ -5172,11 +5270,31 @@ button.link {
   .hunt-opts {
     grid-template-columns: 1fr;
   }
+  /* one column of rows: each row is one line */
+  .hunt-opt {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas: 'n note b';
+    gap: 0 10px;
+  }
+  .hunt-opt .note {
+    min-height: 0;
+    white-space: nowrap;
+  }
 }
 /* one column of cards: the side column is as wide as the page again */
 @media (max-width: 980px) {
   .hunt-opts {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .hunt-opt {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'n b'
+      'note b';
+    gap: 0 8px;
+  }
+  .hunt-opt .note {
+    min-height: 14px;
   }
 }
 @media (max-width: 720px) {
@@ -5263,6 +5381,15 @@ button.link {
   .hunt-opts {
     grid-template-columns: 1fr;
   }
+  .hunt-opt {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas: 'n note b';
+    gap: 0 10px;
+  }
+  .hunt-opt .note {
+    min-height: 0;
+    white-space: nowrap;
+  }
   .hunt-row {
     grid-template-columns: 96px minmax(0, 1fr);
   }
@@ -5275,5 +5402,459 @@ button.link {
   }
   .topnav a {
     white-space: nowrap;
+  }
+}
+
+/* ============================================================ landing
+   The page is a cast: the game's own scene plays one on top, and below it the page follows the fishing line
+   under the surface, past what a player does and what swims there, to the hook and the way in. */
+a.brand {
+  color: inherit;
+  text-decoration: none;
+}
+/* the landing has one way in: the header, with its menu and the player's numbers, comes with the game */
+.at-landing .header {
+  display: none;
+}
+.ld-brand {
+  margin-bottom: 14px;
+  text-align: left;
+}
+.landing {
+  display: block;
+}
+/* --- the surface: the scene, with the words in its sky */
+.ld-top {
+  position: relative;
+  height: clamp(520px, 78vh, 760px);
+  overflow: hidden;
+  box-shadow: inset 0 -2px 0 var(--bg-deep);
+}
+.ld-stage {
+  position: absolute;
+  inset: 0;
+}
+.ld-stage .water {
+  width: 100%;
+  height: 100%;
+}
+.ld-over {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 34px 20px 26px;
+  text-align: center;
+}
+/* the sky behind the words is evened out, so they read over the moon, the stars and the tree line alike */
+.ld-over::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0 -40vw -30px;
+  background: radial-gradient(ellipse 50% 62% at 50% 44%, color-mix(in srgb, var(--bg-deep) 82%, transparent), transparent 100%);
+  pointer-events: none;
+}
+.ld-kicker {
+  font: 700 11px/1 var(--font-px);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--r4);
+}
+.ld-kicker::before {
+  content: '◆ ';
+}
+.ld-over h1 {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  font: 700 clamp(22px, 4.2vw, 38px) / 1.15 var(--font-px);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text);
+  text-shadow: 0 3px 0 var(--title-shadow);
+}
+.ld-over h1 .hi {
+  color: var(--accent-hi);
+}
+.ld-sub {
+  margin: 0;
+  max-width: 460px;
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+.ld-enter {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  min-width: 260px;
+  margin-top: 4px;
+  text-decoration: none;
+}
+.ld-arrow {
+  font-family: var(--font-px);
+}
+.ld-note {
+  font-size: 12px;
+  color: var(--muted);
+}
+/* what the cast on the scene is doing right now */
+.ld-now {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  display: grid;
+  gap: 5px;
+  min-width: 190px;
+  padding: 8px 10px 7px;
+  background: color-mix(in srgb, var(--bg-deep) 88%, transparent);
+  box-shadow: 0 0 0 2px var(--bg-deep), inset 0 0 0 2px var(--line);
+  font: 400 11px/1.3 var(--font-px);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text);
+}
+.ld-now b {
+  font-weight: 400;
+  color: var(--accent-hi);
+}
+.ld-now .rarity {
+  margin-left: 4px;
+  font-size: 10px;
+  vertical-align: 1px;
+}
+/* --- under the surface */
+.ld-deep {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--accent-lo) 26%, var(--bg)) 0, var(--bg) 340px, var(--bg-deep) 100%);
+}
+.ld-wrap {
+  position: relative;
+  max-width: 880px;
+  margin: 0 auto;
+  padding: 0 20px 46px;
+}
+.ld-run {
+  position: relative;
+  display: grid;
+  gap: 44px;
+  padding: 34px 0 40px;
+}
+.ld-run > .ld-kicker {
+  justify-self: center;
+  padding: 6px 10px;
+  background: var(--bg);
+  position: relative;
+}
+/* the fishing line: from the surface to the hook */
+.ld-thread {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 2px;
+  margin-left: -1px;
+  background: color-mix(in srgb, var(--text-2) 55%, transparent);
+}
+.ld-knots {
+  display: grid;
+  gap: 34px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ld-knot {
+  position: relative;
+  width: calc(50% - 34px);
+  display: grid;
+  gap: 6px;
+}
+.ld-knot:nth-child(odd) {
+  justify-self: start;
+  text-align: right;
+}
+.ld-knot:nth-child(even) {
+  justify-self: end;
+}
+.ld-dot {
+  position: absolute;
+  top: 2px;
+  width: 12px;
+  height: 12px;
+  background: var(--r4);
+  box-shadow: 0 0 0 3px var(--bg-deep);
+}
+.ld-knot:nth-child(odd) .ld-dot {
+  right: -40px;
+}
+.ld-knot:nth-child(even) .ld-dot {
+  left: -40px;
+}
+.ld-knot h3 {
+  margin: 0;
+  font: 700 14px/1.2 var(--font-px);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text);
+}
+.ld-n {
+  margin-right: 10px;
+  color: var(--r4);
+}
+.ld-knot p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+/* one fish of every rarity; the line passes behind the panel */
+.ld-ladder {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 20px 16px 18px;
+  background: var(--panel);
+  box-shadow: var(--px-border);
+  text-align: center;
+}
+.ld-ladder h2 {
+  margin: 0;
+  font: 700 18px/1.2 var(--font-px);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text);
+}
+.ld-rungs {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px;
+  width: 100%;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.ld-rung {
+  display: grid;
+  justify-items: center;
+  align-content: end;
+  gap: 6px;
+}
+.ld-rung svg {
+  width: 100%;
+  max-width: 96px;
+  height: auto;
+  image-rendering: pixelated;
+}
+.ld-rung .rarity {
+  align-self: auto;
+}
+.ld-rung-name {
+  font-size: 12px;
+  color: var(--muted);
+}
+/* the end of the line */
+.ld-end {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 16px;
+  padding-top: 34px;
+  text-align: center;
+}
+/* the line ends in a hook: its shank is the line itself, the bend turns left and the point comes back up */
+.ld-hook {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 14px;
+  height: 18px;
+  margin-left: -13px;
+  border: solid color-mix(in srgb, var(--text-2) 80%, var(--bg-deep));
+  border-width: 0 2px 4px 0;
+}
+.ld-hook::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 4px;
+  height: 12px;
+  background: color-mix(in srgb, var(--text-2) 80%, var(--bg-deep));
+}
+.ld-prize {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  width: 100%;
+  padding: 12px 16px;
+  background: var(--panel);
+  box-shadow: 0 0 0 2px var(--bg-deep), inset 0 0 0 2px color-mix(in srgb, var(--r4) 55%, var(--panel));
+  color: var(--text-2);
+  text-align: left;
+  text-decoration: none;
+  font-size: 14px;
+}
+.ld-prize:hover {
+  background: var(--panel-2);
+}
+.ld-prize svg {
+  width: 84px;
+  height: auto;
+  flex: none;
+  image-rendering: pixelated;
+}
+.ld-prize-text {
+  flex: 1 1 260px;
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+}
+.ld-prize-text b {
+  color: var(--text);
+  font-size: 16px;
+}
+.ld-pill {
+  padding: 4px 8px 3px;
+  font: 700 10px/1 var(--font-px);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--r4);
+  box-shadow: inset 0 0 0 1px var(--r4);
+}
+.ld-pill.live {
+  color: var(--ink);
+  background: var(--ok);
+  box-shadow: none;
+}
+.ld-go {
+  color: var(--accent-hi);
+  font-weight: 600;
+  white-space: nowrap;
+}
+/* shapes passing in the dark water behind everything */
+.ld-drift {
+  position: absolute;
+  left: -160px;
+  width: 120px;
+  height: auto;
+  opacity: 0.5;
+  image-rendering: pixelated;
+  animation: ld-drift 46s linear infinite;
+  pointer-events: none;
+}
+.ld-drift.d0 {
+  top: 12%;
+  width: 70px;
+  animation-duration: 38s;
+}
+.ld-drift.d1 {
+  top: 30%;
+  animation-delay: -14s;
+}
+.ld-drift.d2 {
+  top: 48%;
+  width: 90px;
+  animation-duration: 52s;
+  animation-delay: -30s;
+  animation-direction: reverse;
+  scale: -1 1;
+}
+.ld-drift.d3 {
+  top: 66%;
+  width: 150px;
+  animation-delay: -22s;
+}
+.ld-drift.d4 {
+  top: 84%;
+  width: 190px;
+  animation-duration: 64s;
+  animation-delay: -40s;
+  animation-direction: reverse;
+  scale: -1 1;
+}
+@keyframes ld-drift {
+  to {
+    translate: calc(100vw + 320px) 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ld-drift {
+    animation: none;
+    left: auto;
+    right: 4%;
+  }
+}
+@media (max-width: 760px) {
+  /* a phone has no sky wide enough for the words: they come first, the scene is a band under them */
+  .ld-top {
+    height: auto;
+    overflow: visible;
+    display: flex;
+    flex-direction: column-reverse;
+  }
+  .ld-stage {
+    position: relative;
+    inset: auto;
+    height: 300px;
+  }
+  .ld-over {
+    padding: 22px 16px 20px;
+  }
+  .ld-over::before {
+    display: none;
+  }
+  .ld-enter {
+    width: 100%;
+    min-width: 0;
+  }
+  .ld-now {
+    right: 10px;
+    bottom: 10px;
+    min-width: 0;
+  }
+  .ld-wrap {
+    padding: 0 16px 36px;
+  }
+  .ld-run {
+    gap: 30px;
+    padding: 26px 0 28px 28px;
+  }
+  .ld-run > .ld-kicker {
+    justify-self: start;
+    padding: 0;
+    background: none;
+  }
+  /* the line runs down the left edge, everything hangs to its right */
+  .ld-thread {
+    left: 5px;
+  }
+  .ld-knot,
+  .ld-knot:nth-child(odd) {
+    width: auto;
+    justify-self: stretch;
+    text-align: left;
+  }
+  .ld-knot:nth-child(odd) .ld-dot,
+  .ld-knot:nth-child(even) .ld-dot {
+    left: -29px;
+    right: auto;
+  }
+  .ld-rungs {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .ld-end {
+    justify-items: stretch;
+    text-align: left;
+  }
+  .ld-hook {
+    left: 5px;
   }
 }

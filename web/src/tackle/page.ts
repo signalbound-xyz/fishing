@@ -4,12 +4,13 @@
  * it stays a preview.
  */
 import { activeSpecialOf, rodRepairPrice } from '../game/actions';
-import { LOCATIONS, PEARL_PER_BLEND } from '../game/content';
+import { LOCATIONS, PEARL_PER_BLEND, TUNING } from '../game/content';
 import { itemEffects, spotEffects, totals } from '../game/equipment';
 import { greenWidth } from '../game/minigame';
 import { isUnlocked } from '../game/progress';
 import type { Effects as Fx } from '../game/types';
 import { openFluentConnect } from '../fluent';
+import { blankBox, blankBtn, playerWaits } from '../play/ui/skeleton';
 import { RARITY_CLASS, RARITY_NAMES } from '../i18n';
 import { EXCHANGE_DEPLOYED, world } from '../play/chain';
 import { CHAIN, ops } from '../play/ops';
@@ -125,6 +126,8 @@ function button(text: string, onclick: (() => void) | null, opts: ButtonOpts = {
 const isGuest = (): boolean => CHAIN && !state.wallet;
 
 function actions(item: TackleItem, shop: boolean): HTMLElement[] {
+  // whose tackle it is is not known yet: neither "sign in to buy" nor a price the player may already have paid
+  if (playerWaits()) return item.price ? [blankBtn('Sign in to buy')] : [];
   if (isGuest()) return item.price ? [button('Sign in to buy', openFluentConnect, { title: 'Connect with Fluent to buy and equip tackle' })] : [];
   if (!shop) return [button('Soon', null, { title: 'Not onchain yet: rod types and lures need a contract update' })];
   const s = getSave();
@@ -241,7 +244,10 @@ function loadoutCard(rod: TackleItem, lure: TackleItem | null, spot: number, sho
     return { cls: lines.some((x) => x.gain) ? ' boost' : ' drag', title: lines.map((x) => x.text).join(' · ') };
   };
   const marks = LOCATIONS.map(mark);
-  const tile = (k: string, v: string, d: HTMLElement | null, hint: string): HTMLElement => h('div', { class: 'tk-big' }, h('span', { class: 'k', text: k }), h('span', { class: 'v' }, v, d), h('span', { class: 'd', text: hint }));
+  // one line of what the pair comes to in this water; what each number means is a hint on it, not a paragraph
+  const stat = (k: string, v: string, d: HTMLElement | null, hint: string): HTMLElement =>
+    h('span', { class: 'tk-stat', title: hint, attrs: { 'data-tip-tap': '', tabindex: '0' } }, h('span', { class: 'k', text: k }), h('span', { class: 'v' }, v, d));
+  const green = (z: number): number => Math.round(greenWidth(z) * 100);
   return h(
     'section',
     { class: 'card tk-loadout', attrs: { 'aria-label': 'Loadout estimate' } },
@@ -291,18 +297,19 @@ function loadoutCard(rod: TackleItem, lure: TackleItem | null, spot: number, sho
       ),
       h(
         'div',
-        { class: 'tk-lo-out' },
-        tile('Bite chance', `${t.biteChance}%`, delta(t.biteChance, base.biteChance), 'lure catch: more bites, sooner'),
-        tile('Green zone', `${Math.round(greenWidth(t.zone) * 100)}%`, delta(Math.round(greenWidth(t.zone) * 100), Math.round(greenWidth(base.zone) * 100)), 'rod catch: wider safe tension band'),
-        tile('Rare odds', t.total.rarity ? `+${t.total.rarity}` : '—', delta(t.total.rarity, base.total.rarity), 'weighting toward rarer fish'),
-        tile('Fish weight', t.total.weight ? `+${t.total.weight}%` : '—', delta(t.total.weight, base.total.weight, '%'), 'heavier: more PEARL, more points'),
+        { class: 'tk-lo-stats', attrs: { 'aria-label': `This tackle in ${loc.name}` } },
+        stat('Bite chance', `${t.biteChance}%`, delta(t.biteChance, base.biteChance), `How often a cast gets a bite: ${TUNING.baseBite}% plus the lure's catch.`),
+        stat('Green zone', `${green(t.zone)}%`, delta(green(t.zone), green(base.zone)), `The safe part of the tension gauge in a fight: ${green(TUNING.baseZone)}% of it, wider with the rod's catch.`),
+        // a pair that gives nothing here says nothing here, unless that is what the preview takes away
+        t.total.rarity || (previewing && base.total.rarity)
+          ? stat('Rare odds', t.total.rarity ? `+${t.total.rarity}` : '—', delta(t.total.rarity, base.total.rarity), 'Shifts bites toward rarer fish. A weighting, not percentage points: +100 makes a Rare fish three times as likely against a Common one.')
+          : null,
+        t.total.weight || (previewing && base.total.weight)
+          ? stat('Fish weight', t.total.weight ? `+${t.total.weight}%` : '—', delta(t.total.weight, base.total.weight, '%'), 'Fish come out heavier: more PEARL, more points.')
+          : null,
       ),
       h('ul', { class: 'tk-lo-here', attrs: { 'aria-label': `What ${loc.name} changes for this tackle` } }, here(rod), lure ? here(lure) : null),
     ),
-    h('p', {
-      class: 'tk-note',
-      text: 'Rarity is a relative weighting, not percentage points: +100 makes a Rare fish three times as likely against a Common one. Bonuses add up: rod + lure + location bonus + active special fish.',
-    }),
   );
 }
 
@@ -377,11 +384,9 @@ function walletCard(rerender: () => void): HTMLElement {
     });
   });
   sync();
-  const note = paused
-    ? 'The exchange is paused right now.'
-    : signedOut
-      ? 'Connect with Fluent to trade. One way: PEARL cannot be turned back into BLEND.'
-      : `One way: PEARL cannot be turned back into BLEND. ${CHAIN ? 'The BLEND leaves your wallet for the game treasury.' : 'Local game: this spends the BLEND from your bottle.'}`;
+  // what stays on the page is what stops a trade; the rest is behind the "!" beside the rate
+  const note = paused ? 'The exchange is paused right now.' : signedOut ? 'Connect with Fluent to trade.' : null;
+  const oneWay = `One way: PEARL cannot be turned back into BLEND. ${CHAIN ? 'The BLEND leaves your wallet for the game treasury.' : 'Local game: this spends the BLEND from your bottle.'}`;
   return h(
     'section',
     { class: 'card xc', attrs: { 'aria-label': 'Your PEARL, and buying more for BLEND' } },
@@ -389,7 +394,9 @@ function walletCard(rerender: () => void): HTMLElement {
     h(
       'div',
       { class: 'xc-trade' },
-      h('div', { class: 'xc-head' }, h('h3', { text: 'Need more? Buy PEARL with BLEND' }), h('span', { class: 'badge xc-rate', text: `1 BLEND = ${fmt(rate)} PEARL` })),
+      h('div', { class: 'xc-head' }, h('h3', { text: 'Need more? Buy PEARL with BLEND' }), h('span', { class: 'badge xc-rate', text: `1 BLEND = ${fmt(rate)} PEARL` }),
+        h('button', { class: 'hint-mark', text: '!', title: oneWay, attrs: { type: 'button', 'aria-label': 'About this exchange', 'data-tip-tap': '' } }),
+      ),
       h(
         'div',
         { class: 'xc-row' },
@@ -418,7 +425,7 @@ function walletCard(rerender: () => void): HTMLElement {
         h('div', { class: 'xc-field' }, h('span', { class: 'xc-k', text: 'You get' }), out),
         buy,
       ),
-      h('p', { class: 'muted small xc-note', text: note }),
+      note ? h('p', { class: 'muted small xc-note', text: note }) : null,
     ),
   );
 }
@@ -426,7 +433,9 @@ function walletCard(rerender: () => void): HTMLElement {
 export function initTackle(host: HTMLElement, shop = false): () => void {
   const render = (): (HTMLElement | null)[] => {
     const s = getSave();
-    const guest = shop && isGuest();
+    // the sign-in is still being settled: the catalogue is open to browse, the player's own blocks are blank
+    const wait = shop && playerWaits();
+    const guest = (shop && isGuest()) || wait;
     // whose tackle the page talks about: the player's own, or nobody's (a preview, or a visitor not signed in)
     const mine = shop && !guest;
     const rod = rodById(view.rod ?? (mine ? s.equipped.rod : 'carbon')) ?? RODS[0];
@@ -454,7 +463,7 @@ export function initTackle(host: HTMLElement, shop = false): () => void {
         ),
       ),
       // the PEARL in hand and the way to get more: first, and apart from the loadout's numbers
-      guest ? signInCard() : shop ? walletCard(rerender) : null,
+      wait ? h('div', { class: 'sk-panel', attrs: { 'aria-busy': 'true', 'aria-label': 'Loading your tackle', role: 'status' } }, blankBox(118), blankBox(168)) : guest ? signInCard() : shop ? walletCard(rerender) : null,
       // a visitor has no tackle to estimate: the page stays a sign-in panel and the catalogue
       guest ? null : loadoutCard(rod, lure, spot, mine, rerender),
       h('h3', { class: 'tk-section', text: 'Rods' }),
@@ -463,7 +472,7 @@ export function initTackle(host: HTMLElement, shop = false): () => void {
       h('div', { class: 'tk-grid' }, LURES.map((l) => card(l, !guest && lure?.id === l.id, guest ? null : pickLure(l.id), mine, spot))),
     ];
   };
-  const rerender = mount(host, () => sigOf(rev(), view, shop, world.blend?.balance, world.blend?.paused, state.wallet?.address, buyingPearl, pending), render);
+  const rerender = mount(host, () => sigOf(rev(), view, shop, world.blend?.balance, world.blend?.paused, state.wallet?.address, buyingPearl, pending, shop && playerWaits()), render);
   host.addEventListener('keydown', (e) => {
     const t = e.target as HTMLElement;
     if ((e.key === 'Enter' || e.key === ' ') && t.classList.contains('tk-card')) {

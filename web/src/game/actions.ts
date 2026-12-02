@@ -181,8 +181,15 @@ export function castBlocker(s: Save, now: number): string | null {
   if (!loc || !canEnter(s, loc)) return 'This location is locked';
   if (!s.rods[s.equipped.rod]) return 'No rod equipped';
   if (rodBroken(s, s.equipped.rod)) return 'Rod is worn out: repair it or switch rods';
-  if (energyNow(s, now) < loc.energyCost) return 'Not enough energy';
+  const have = energyNow(s, now);
+  if (have < loc.energyCost) return `Not enough energy: a cast in ${loc.name} costs ${loc.energyCost}, you have ${have}`;
   return null;
+}
+
+/** Seconds until there is energy for a cast that costs `cost`; 0 when there already is. */
+export function energyWait(s: Save, now: number, cost: number): number {
+  const missing = cost - energyNow(s, now);
+  return missing <= 0 ? 0 : energyCountdown(s, now) + (missing - 1) * TUNING.energyRegenSeconds;
 }
 
 export interface CastTicket {

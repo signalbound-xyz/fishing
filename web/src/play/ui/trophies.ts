@@ -8,6 +8,7 @@ import { saleValue } from '../../game/actions';
 import { isUnlocked } from '../../game/progress';
 import { RARITY_CLASS } from '../../i18n';
 import { fmtWeight, h, mount, sigOf } from '../../ui/dom';
+import { panelSkeleton, whilePlayerLoads } from './skeleton';
 import { toast } from '../../ui/toast';
 import { fishArt } from '../fishSprite';
 import { CHAIN, ops } from '../ops';
@@ -24,6 +25,7 @@ export function initTrophies(host: HTMLElement): () => void {
     host,
     () => sigOf(rev(), confirming, roomSig(), world.bottle?.left, world.bottle?.today, world.bottle?.chancePpm),
     () => render(rerender),
+    whilePlayerLoads(() => panelSkeleton('Loading your trophies', { boxes: 3, height: 96 })),
   );
   return rerender;
 }

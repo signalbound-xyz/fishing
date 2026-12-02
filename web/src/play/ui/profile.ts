@@ -21,6 +21,7 @@ import { openFluentConnect } from '../../fluent';
 import { RARITY_CLASS, RARITY_NAMES } from '../../i18n';
 import { emit, state } from '../../store';
 import { fmtWeight, h, icon, mount, segBar, shortAddr, sigOf } from '../../ui/dom';
+import { blank, blankBox, whilePlayerLoads } from './skeleton';
 import { careerView, type CareerView } from '../career';
 import { dailyView } from '../daily';
 import { CHAIN, playerRead } from '../ops';
@@ -46,6 +47,13 @@ export function initProfile(host: HTMLElement): () => void {
       return sigOf(rev(), state.wallet?.address, playerRead(), c.status, c.stale, Math.round(c.progress * 100), c.counted, c.gap, c.pending, d.status, d.streak, d.streakOpen, [...open], speciesOpen);
     },
     render,
+    // the sign-in is being restored or the account is being read: neither "sign in" nor an empty career
+    whilePlayerLoads(() => [
+      h('div', { class: 'pf-head', attrs: { 'aria-busy': 'true', 'aria-label': 'Loading your stats', role: 'status' } }, h('h2', { text: 'My Stats' }), blank('0x0000…0000 · your fishing career on chain')),
+      blankBox(150),
+      blankBox(220),
+      blankBox(180),
+    ]),
   );
 }
 
@@ -64,7 +72,7 @@ function overview(s: Save): HTMLElement {
   const b = l.biggest;
   return section(
     'Overview',
-    CHAIN ? 'Lifetime numbers, read from the game contract: the same on every device, and a fish you sold still counts.' : 'Lifetime numbers of this browser’s local game. A fish you sold still counts.',
+    null,
     h(
       'div',
       { class: 'pf-tiles' },

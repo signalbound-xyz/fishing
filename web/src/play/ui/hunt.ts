@@ -27,6 +27,7 @@ import { HUNT_DEMO, HUNT_DEPLOYED, activeHunt, armHunt, huntBlocker, huntCastFor
 import { CHAIN, ops, refresh } from '../ops';
 import { getSave, rev } from '../state';
 import { rarityTag } from './fmt';
+import { playerLoading } from './header';
 
 type Week = WeekView<HuntSeason>;
 type Hunt = WeekHunt<HuntSeason>;
@@ -64,6 +65,12 @@ export function weekdays(start: number, end: number): string {
 let pickedWeek: string | null = null;
 let pickedHunt: number | null = null;
 let loadingMore = false;
+/** Tackle and water tried on in the odds block instead of the player's own: a what-if, nothing is equipped. */
+let tried: { rod?: number; lure?: number | null; water?: number } = {};
+function tryOn(patch: typeof tried): void {
+  tried = { ...tried, ...patch };
+  emit();
+}
 /** Weeks listed in the archive before "show older". */
 let archiveShown = 4;
 
@@ -128,7 +135,7 @@ export function initHunt(root: HTMLElement): () => void {
     const statuses = weeksNow()
       .map((w) => `${w.id}:${w.hunts.map((x) => x.status).join(',')}`)
       .join('|');
-    return sigOf(hunts.rev, statuses, hunts.loaded, hunts.failed, state.wallet?.address, visible(), rev(), save.location, save.equipped, hunts.busy, loadingMore, pickedWeek, pickedHunt, archiveShown);
+    return sigOf(hunts.rev, statuses, hunts.loaded, hunts.failed, state.wallet?.address, visible(), rev(), save.location, save.equipped, hunts.busy, loadingMore, pickedWeek, pickedHunt, archiveShown, tried, playerLoading(Date.now()));
   };
   const renderMain = mount(main, sig, mainView);
   const renderSide = mount(side, sig, sideView);
@@ -386,6 +393,15 @@ function heroAction(s: HuntSeason, st: HuntStatus, save: Save): HTMLElement | nu
     return h('div', { class: 'hunt-cta' }, h('span', { class: s.sponsor ? 'muted' : 'warn', text }), h('a', { class: 'btn', text: 'Tackle shop', attrs: { href: '#/tackle' } }));
   }
   if (st !== 'active') return null;
+  // who is fishing is not known yet: neither "connect" nor the player's own water and casts can be offered
+  if (playerLoading(Date.now())) {
+    return h(
+      'div',
+      { class: 'hunt-cta', attrs: { 'aria-busy': 'true', 'aria-label': 'Loading your game' } },
+      h('button', { class: 'btn btn-primary hunt-go skel', text: 'Fish for it at Village Pond', disabled: true, attrs: { type: 'button' } }),
+      h('span', { class: 'hunt-left skel', text: `00 of ${s.dailyAttempts} seasonal casts left today` }),
+    );
+  }
   if (!state.wallet) return h('div', { class: 'hunt-cta' }, h('button', { class: 'btn btn-primary hunt-go', text: 'Connect to hunt', attrs: { type: 'button' }, onclick: openFluentConnect }));
   // the water the player stands at, if the fish is hunted there; else the best one they have opened
   const openWaters = s.waters.filter((w) => LOCATIONS[w] && canEnter(save, LOCATIONS[w]));
@@ -530,54 +546,101 @@ function sideView(): HTMLElement[] {
   ].filter((x): x is HTMLElement => !!x);
 }
 
-/** What the player's tackle is worth in the season, and what other tackle would be. */
+/** What the player's tackle is worth in the season, and what other tackle or water would be: tap a row to try it. */
 function tackleSection(s: HuntSeason): HTMLElement | null {
   const st = statusNow(s);
   if (st !== 'active' && st !== 'upcoming') return null;
+  const allowed = (rod: number): boolean => s.rods.length === 0 || s.rods.includes(rod);
+  if (playerLoading(Date.now())) return tackleSkeleton(s, allowed);
   const save = getSave();
   const me = !!state.wallet;
   const t = tackleOf(save);
-  const water = s.waters.includes(save.location) ? save.location : s.waters[0];
-  const chance = chanceOf(s.odds, t.rod, t.lure, water);
-  const parts = bonusParts(s.odds, t.rod, t.lure, water);
-  const best = bestChance(s.odds);
+  const mine = { rod: t.rod, lure: t.lure, water: s.waters.includes(save.location) ? save.location : s.waters[0] };
+  // a try that the season does not take (another hunt's water, a rod it bars) falls back to the player's own
+  const shown = {
+    rod: tried.rod !== undefined && allowed(tried.rod) ? tried.rod : mine.rod,
+    lure: tried.lure !== undefined ? tried.lure : mine.lure,
+    water: tried.water !== undefined && s.waters.includes(tried.water) ? tried.water : mine.water,
+  };
+  const trying = shown.rod !== mine.rod || shown.lure !== mine.lure || shown.water !== mine.water;
+  const own = chanceOf(s.odds, mine.rod, mine.lure, mine.water);
+  const chance = chanceOf(s.odds, shown.rod, shown.lure, shown.water);
+  const parts = bonusParts(s.odds, shown.rod, shown.lure, shown.water);
   const today = Math.max(1, me && st === 'active' ? s.attemptsLeft : s.dailyAttempts);
   const tile = (k: string, v: string, d: string, title: string): HTMLElement => h('div', { class: 'tk-big', title }, h('span', { class: 'k', text: k }), h('span', { class: 'v', text: v }), h('span', { class: 'd', text: d }));
 
-  const option = (name: string, bonus: number, on: boolean, note: string, cls = ''): HTMLElement =>
-    h('li', { class: `hunt-opt${on ? ' on' : ''} ${cls}` }, h('span', { class: 'n', text: name }), h('span', { class: 'note', text: note }), h('span', { class: bonus ? 'b' : 'b zero', text: bonus ? `+${bonus}%` : '—' }));
-  const allowed = (rod: number): boolean => s.rods.length === 0 || s.rods.includes(rod);
+  const option = (name: string, bonus: number, on: boolean, own_: boolean, note: string, pick: () => void, cls = ''): HTMLElement =>
+    h(
+      'li',
+      null,
+      h(
+        'button',
+        { class: `hunt-opt${on ? ' on' : ''}${own_ ? ' mine' : ''} ${cls}`, onclick: pick, attrs: { type: 'button', 'aria-pressed': String(on) } },
+        h('span', { class: 'n', text: name }),
+        h('span', { class: 'note', text: note }),
+        h('span', { class: bonus ? 'b' : 'b zero', text: bonus ? `+${bonus}%` : '—' }),
+      ),
+    );
+  const yours = me ? 'yours now' : '';
   const rods = RODS.map((r, i) => ({ r, i }))
     .filter(({ i }) => allowed(i))
-    .map(({ r, i }) => option(r.name, s.odds.rodBonus[i] ?? 0, i === t.rod, i === t.rod ? 'on your line' : !me ? '' : save.rods[r.id] ? 'owned' : `${r.price.toLocaleString('en-US')} PEARL`));
-  const lures = [option('No lure', 0, t.lure === null, t.lure === null ? 'on your line' : ''), ...LURES.map((l, i) => option(l.name, s.odds.lureBonus[i] ?? 0, i === t.lure, i === t.lure ? 'on your line' : !me ? '' : save.lures[l.id] ? `${save.lures[l.id].casts} casts` : `${l.price.toLocaleString('en-US')} PEARL`))];
+    .map(({ r, i }) => option(r.name, s.odds.rodBonus[i] ?? 0, i === shown.rod, me && i === mine.rod, i === mine.rod ? yours : !me ? '' : save.rods[r.id] ? 'owned' : `${r.price.toLocaleString('en-US')} PEARL`, () => tryOn({ rod: i })));
+  const lures = [
+    option('No lure', 0, shown.lure === null, me && mine.lure === null, mine.lure === null ? yours : '', () => tryOn({ lure: null })),
+    ...LURES.map((l, i) => option(l.name, s.odds.lureBonus[i] ?? 0, i === shown.lure, me && i === mine.lure, i === mine.lure ? yours : !me ? '' : save.lures[l.id] ? `${save.lures[l.id].casts} casts` : `${l.price.toLocaleString('en-US')} PEARL`, () => tryOn({ lure: i }))),
+  ];
   const waters = s.waters.map((w) => {
     const loc = LOCATIONS[w];
     const open = !me || !loc || canEnter(save, loc);
-    return option(waterName(w), s.odds.waterBonus[w] ?? 0, w === water, w === water ? (s.waters.includes(save.location) ? 'you are here' : 'shown') : open ? `${loc?.energyCost ?? '?'} energy a cast` : 'locked', open ? '' : 'locked');
+    return option(waterName(w), s.odds.waterBonus[w] ?? 0, w === shown.water, me && w === mine.water, me && w === mine.water && s.waters.includes(save.location) ? 'you are here' : open ? `${loc?.energyCost ?? '?'} energy a cast` : 'locked', () => tryOn({ water: w }), open ? '' : 'locked');
   });
 
+  const base = `The base chance is ${oddsText(s.odds.baseChance)} per cast, with the free rod and a bare hook. Bonuses add up, they do not multiply, and stop at +${s.odds.maxBonus}%: ${oddsText(bestChance(s.odds))} at best.`;
   return h(
     'section',
     { class: 'hunt-tackle' },
-    h('div', { class: 'picker-head' }, h('h3', { text: me ? 'Your odds' : 'The odds' }), h('a', { class: 'link', text: 'Tackle shop →', attrs: { href: '#/tackle' } })),
-    h('p', { class: 'muted small', text: `${rodName(t.rod)} · ${lureName(t.lure)} · ${waterName(water)}` }),
+    h('div', { class: 'picker-head' }, h('h3', { text: 'Odds calculator' }), h('a', { class: 'link', text: 'Tackle shop →', attrs: { href: '#/tackle' } })),
+    h(
+      'p',
+      { class: 'hunt-try' },
+      trying ? 'Trying: ' : me ? 'Your tackle: ' : '',
+      h('b', { text: `${rodName(shown.rod)} · ${lureName(shown.lure)} · ${waterName(shown.water)}` }),
+      trying ? h('button', { class: 'link', text: me ? 'Back to mine' : 'Reset', onclick: () => ((tried = {}), emit()), attrs: { type: 'button' } }) : null,
+    ),
     h(
       'div',
       { class: 'hunt-odds' },
-      tile('One cast', oddsText(chance), `${timesText(s.odds, chance)} the base chance`, 'The chance that one seasonal cast with this tackle in this water hooks the target. Exactly what the contract uses.'),
-      tile(`${today} casts`, shareText(atLeastOnce(chance, today)), me && st === 'active' ? 'your casts left today' : 'a full day of casts', 'The chance that at least one of that many casts hooks the target. Somebody else may hook it first: this is your own luck, not your chance to win.'),
+      tile('One cast', oddsText(chance), trying && me ? `yours now: ${oddsText(own)}` : `${timesText(s.odds, chance)} the base chance`, `The chance that one seasonal cast with this tackle in this water hooks the target. Exactly what the contract uses. ${base}`),
+      tile(`${today} casts`, shareText(atLeastOnce(chance, today)), trying && me ? `yours now: ${shareText(atLeastOnce(own, today))}` : me && st === 'active' ? 'your casts left today' : 'a full day of casts', 'The chance that at least one of that many casts hooks the target. Somebody else may hook it first: this is your own luck, not your chance to win.'),
     ),
-    h(
-      'p',
-      { class: 'hunt-parts' },
-      `Rod +${parts.rod}% · lure +${parts.lure}% · water +${parts.water}%`,
-      parts.capped ? ` · capped at +${s.odds.maxBonus}%` : '',
-      '. Bonuses add up; they do not multiply.',
-    ),
+    h('p', { class: 'hunt-parts', title: base }, `Rod +${parts.rod}% · lure +${parts.lure}% · water +${parts.water}%`, parts.capped ? ` · capped at +${s.odds.maxBonus}%` : '', trying ? '' : ' · pick any row to try it'),
     h('div', { class: 'hunt-opts' }, h('div', null, h('h4', { text: 'Rods' }), h('ul', null, rods)), h('div', null, h('h4', { text: 'Lures' }), h('ul', null, lures)), h('div', null, h('h4', { text: 'Waters' }), h('ul', null, waters))),
-    h('p', { class: 'muted small', text: `The base chance is ${oddsText(s.odds.baseChance)} per cast, with the free rod and a bare hook. The best tackle there is reaches ${oddsText(best)} (${timesText(s.odds, best)}) and guarantees nothing.` }),
     me && s.minLevel > 1 && levelOfXp(save.xp) < s.minLevel ? h('p', { class: 'warn small', text: `This season starts at level ${s.minLevel}; you are level ${levelOfXp(save.xp)}.` }) : null,
+  );
+}
+
+/**
+ * The calculator while the player's rod, lure and water are still being read: the same boxes, with blank blocks
+ * for everything that depends on them. The season's own bonus table is known already and is shown as it is.
+ */
+function tackleSkeleton(s: HuntSeason, allowed: (rod: number) => boolean): HTMLElement {
+  const blank = (cls: string, text: string): HTMLElement => h('span', { class: `${cls} skel`, text });
+  const tile = (k: string, v: string, d: string): HTMLElement => h('div', { class: 'tk-big' }, h('span', { class: 'k', text: k }), blank('v', v), blank('d', d));
+  const row = (name: string, bonus: number): HTMLElement =>
+    h('li', null, h('button', { class: 'hunt-opt', disabled: true, attrs: { type: 'button' } }, h('span', { class: 'n', text: name }), blank('note', '0,000 PEARL'), h('span', { class: bonus ? 'b' : 'b zero', text: bonus ? `+${bonus}%` : '—' })));
+  const rods = RODS.map((r, i) => ({ r, i }))
+    .filter(({ i }) => allowed(i))
+    .map(({ r, i }) => row(r.name, s.odds.rodBonus[i] ?? 0));
+  const lures = [row('No lure', 0), ...LURES.map((l, i) => row(l.name, s.odds.lureBonus[i] ?? 0))];
+  const waters = s.waters.map((w) => row(waterName(w), s.odds.waterBonus[w] ?? 0));
+  return h(
+    'section',
+    { class: 'hunt-tackle', attrs: { 'aria-busy': 'true', 'aria-label': 'Loading your tackle' } },
+    h('div', { class: 'picker-head' }, h('h3', { text: 'Odds calculator' }), h('a', { class: 'link', text: 'Tackle shop →', attrs: { href: '#/tackle' } })),
+    h('p', { class: 'hunt-try' }, blank('', 'Your tackle: Willow Rod · No lure · Village Pond')),
+    h('div', { class: 'hunt-odds' }, tile('One cast', '1 in 00', '×0.0 the base chance'), tile(`${s.dailyAttempts} casts`, '00%', 'a full day of casts')),
+    h('p', { class: 'hunt-parts' }, blank('', 'Rod +00% · lure +00% · water +00%')),
+    h('div', { class: 'hunt-opts' }, h('div', null, h('h4', { text: 'Rods' }), h('ul', null, rods)), h('div', null, h('h4', { text: 'Lures' }), h('ul', null, lures)), h('div', null, h('h4', { text: 'Waters' }), h('ul', null, waters))),
   );
 }
 

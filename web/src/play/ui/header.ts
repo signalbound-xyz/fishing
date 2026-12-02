@@ -33,8 +33,12 @@ interface Shape {
 const SHAPE_KEY = 'onchain-fishing:header-shape';
 const DEFAULT_SHAPE: Shape = { refill: true, level: 1, pearl: 3 };
 /** If the sign-in has not come back by then, the header stops waiting and offers to connect. */
-const RESTORE_WAIT_MS = 8_000;
+const RESTORE_WAIT_MS = 15_000;
+/** The same for an account that is being prepared after its login: it can fail to, and the way in must come back. */
+const CONNECT_WAIT_MS = 20_000;
 const bootAt = Date.now();
+/** When the widget began preparing the account ("connecting"); null while it is not. */
+let connectingSince: number | null = null;
 
 function recallShape(): Shape | null {
   try {
@@ -62,9 +66,35 @@ function rememberShape(next: Shape | null): void {
   }
 }
 
+/**
+ * The player's own numbers are not known yet: the account's first read is on its way, or the session of a
+ * browser that was signed in last time is still being restored. Other blocks that show the player's state
+ * (the hunt's odds calculator) wait on the same rule, so the page fills in together.
+ */
+export function playerLoading(now: number): boolean {
+  return loading(now);
+}
+
+/**
+ * Somebody is signed in here, or is about to be (the session of a browser that was signed in last time is being
+ * restored). The front page is for visitors: with a player expected, the site opens straight into the game.
+ */
+export function playerExpected(now: number): boolean {
+  return CHAIN && (!!state.wallet || loading(now));
+}
+
 function loading(now: number): boolean {
   if (!CHAIN) return false;
+  if (state.fluentStatus !== 'connecting') connectingSince = null;
   if (state.wallet) return !playerRead();
+  // the login is done and its account is on the way: the player is as good as signed in, the numbers are not here yet
+  if (state.fluentStatus === 'connecting') {
+    if (connectingSince === null) {
+      connectingSince = now;
+      setTimeout(emit, CONNECT_WAIT_MS + 50);
+    }
+    return now - connectingSince < CONNECT_WAIT_MS;
+  }
   return state.fluentStatus === 'restoring' && shape !== null && now - bootAt < RESTORE_WAIT_MS;
 }
 
@@ -181,8 +211,9 @@ function render(on: HeaderHandlers): HTMLElement[] {
   }
   const head = [
     h(
-      'div',
-      { class: 'brand', attrs: { 'aria-label': 'Onchain Fishing' } },
+      'a',
+      // the front page is for visitors: a signed-in player's way "home" is the pond
+      { class: 'brand', title: state.wallet || wait ? 'Onchain Fishing' : 'About the game', attrs: { href: state.wallet || wait ? '#/' : '#', 'aria-label': 'Onchain Fishing' } },
       h('span', { class: 'logo' }, icon('bobber')),
       h('span', { class: 'wordmark' }, h('span', { class: 'wm-top', text: 'Onchain' }), h('span', { class: 'wm-main', text: 'Fishing' })),
     ),

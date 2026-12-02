@@ -6,6 +6,7 @@ import type { Save } from '../../game/types';
 import { friendlyError } from '../../errors';
 import { RARITY_CLASS } from '../../i18n';
 import { fmtWeight, h, icon, mount, segBar, sigOf } from '../../ui/dom';
+import { panelSkeleton, whilePlayerLoads } from './skeleton';
 import { toast } from '../../ui/toast';
 import { fishArt } from '../fishSprite';
 import { claim, claimsSig, claiming } from '../claims';
@@ -14,7 +15,7 @@ import { pearl, rarityTag } from './fmt';
 import { masteryBadge } from './masteryBadge';
 
 export function initCollection(host: HTMLElement): () => void {
-  return mount(host, () => sigOf(rev(), claimsSig()), render);
+  return mount(host, () => sigOf(rev(), claimsSig()), render, whilePlayerLoads(() => panelSkeleton('Loading your collection', { line: 'Discovered 00/00 species', boxes: 4, height: 88 })));
 }
 
 /**
