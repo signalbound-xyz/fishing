@@ -1,0 +1,107 @@
+/* ============================================================ the Collection tab: its sections and folding waters
+   Species · Trophy Room · Special Fish · Achievements (play/ui/collection.ts). The species cards, the mastery
+   blocks and the trophy frames keep their rules in style.css. */
+.dex-nav {
+  /* four short sections: they wrap on a narrow column, so none is hidden behind a scroll */
+  margin: -4px 0 0;
+}
+.dex-nav .chip {
+  flex: 1 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 34px;
+  white-space: nowrap;
+}
+.chip-n {
+  font: 400 10px/1 var(--font-px);
+  letter-spacing: 0;
+  color: var(--dim);
+}
+.chip.active .chip-n {
+  color: inherit;
+  opacity: 0.75;
+}
+/* a reward is waiting behind this section */
+.chip.chip-ready:not(.active) {
+  box-shadow: inset 0 0 0 1px var(--pearl);
+}
+.chip.chip-ready:not(.active) .chip-n {
+  color: var(--pearl);
+}
+.dex-view {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.dex-view > p {
+  margin: 0;
+}
+
+/* a water of the encyclopedia: its heading is the button that folds it */
+.dex-head h3 {
+  min-width: 0;
+}
+.dex-fold {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-height: 32px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.dex-fold:hover {
+  color: var(--accent-hi);
+}
+.dex-fold .dd-caret {
+  margin: 0 6px 0 5px;
+  transform: rotate(-90deg);
+}
+.dex-sec.open .dex-fold .dd-caret {
+  transform: translateY(2px);
+}
+.dex-count,
+.dex-tier {
+  font: 500 12px/1 var(--font-body);
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--muted);
+}
+.dex-tier:empty {
+  display: none;
+}
+.dex-tier {
+  color: var(--accent-hi);
+}
+.dex-tier.lvl-3 {
+  color: var(--r4);
+}
+.dex-body {
+  display: grid;
+  gap: 8px;
+}
+
+/* the week's log on the Stats page */
+.pf-week .shop-sec {
+  display: grid;
+  gap: 8px;
+}
+.pf-week h4 {
+  margin: 0;
+  font: 600 13px/1.2 var(--font-body);
+  color: var(--text-2);
+}
+.pf-week .shop-sec + .shop-sec {
+  padding-top: 12px;
+  border-top: 1px solid var(--line-soft);
+}

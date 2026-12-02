@@ -114,6 +114,85 @@ contract ReelFightTest is BaseTest {
         assertEq(game.castsInWater(), 0);
     }
 
+    /// @dev The game marks a cast when its fish is minted, and only then (`landedCasts`, read through the lens):
+    ///      a landed cast is marked under its own number; a lost fish, a cast with no bite and a cast whose time
+    ///      ran out are not; and a mark is never cleared by what comes after.
+    function test_onlyACastThatLandsItsFishIsMarked() public {
+        // landed
+        (, FishNFT.Fish memory f) = _hook(alice, 0);
+        uint64 first = game.castOf(alice).nonce;
+        assertFalse(lens.landed(alice, first), "marked while the fish is still on the line");
+        (, bytes memory inputs) = _fight(alice, f.speciesId);
+        vm.prank(alice);
+        game.reel(inputs);
+        assertTrue(lens.landed(alice, first));
+        assertFalse(lens.landed(bob, first), "the mark is the player's own");
+
+        // lost in the fight
+        _hook(alice, 0);
+        uint64 second = game.castOf(alice).nonce;
+        assertEq(second, first + 1);
+        vm.prank(alice);
+        game.reel("");
+        assertFalse(lens.landed(alice, second));
+
+        // nothing bites
+        vm.prank(alice);
+        game.cast(0);
+        uint64 third = game.castOf(alice).nonce;
+        uint64 target = game.castOf(alice).targetBlock;
+        vm.roll(target + 1);
+        for (uint256 i;; i++) {
+            _setHash(target, keccak256(abi.encode("nothing", i)));
+            (, bool landed) = _peek(alice);
+            if (!landed) {
+                uint256 snap = vm.snapshotState();
+                vm.recordLogs();
+                vm.prank(alice);
+                game.reel("");
+                bool missed = vm.getRecordedLogs()[0].topics[0] == FishingGame.Missed.selector;
+                if (missed) break;
+                vm.revertToState(snap);
+            }
+        }
+        assertFalse(lens.landed(alice, third));
+
+        // never reeled in: the time for the fight runs out and a stranger closes the cast
+        (uint64 late,) = _hook(alice, 0);
+        uint64 fourth = game.castOf(alice).nonce;
+        vm.roll(late + lens.fightBlocks() + 1);
+        vm.prank(bob);
+        game.reelFor(alice);
+        assertFalse(lens.landed(alice, fourth));
+
+        // what was marked stays marked, what was not stays unmarked
+        _catch(alice, 0, 3);
+        assertTrue(lens.landed(alice, first));
+        assertFalse(lens.landed(alice, second));
+        assertFalse(lens.landed(alice, third));
+        assertFalse(lens.landed(alice, fourth));
+        assertTrue(lens.landed(alice, game.playerOf(alice).casts - 1));
+    }
+
+    /// @dev The marks of 256 casts share a word; the 257th starts the next one. Casts on both sides of the
+    ///      boundary are told apart.
+    function test_marksAcrossAWordOfCasts() public {
+        uint256 landedCount;
+        uint256 n = 260;
+        bool[] memory want = new bool[](n);
+        for (uint256 i; i < n; i++) {
+            if (game.currentEnergy(alice) < 4) _rest();
+            uint64 nonce = uint64(game.playerOf(alice).casts);
+            assertEq(nonce, i);
+            want[i] = _fishOnce(alice, 0, keccak256(abi.encode("word", i))) != 0;
+            if (want[i]) landedCount++;
+        }
+        assertGt(landedCount, 100);
+        assertLt(landedCount, n);
+        for (uint256 i; i < n; i++) assertEq(lens.landed(alice, i), want[i]);
+        assertFalse(lens.landed(alice, n), "a cast that was never made");
+    }
+
     /// @dev The whole point: a lost fight leaves nothing behind but the cost of the cast.
     function test_aLostFightLosesTheFishAndNothingElseMoves() public {
         _fund(alice, 5_000 * E);

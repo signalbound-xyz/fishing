@@ -1,6 +1,6 @@
 /**
- * My Stats (#/profile): the player's fishing career. Lifetime numbers, fishing by water, personal records and
- * progress.
+ * My Stats (#/profile): the player's fishing career. Lifetime numbers, fishing by water, personal records,
+ * progress, and the week's fishing log (ui/ranks.ts): community statistics, not a competition.
  *
  * Where each number comes from, because there are two kinds on this page:
  * - the lifetime numbers, the records, the encyclopedia, mastery, the achievements: the player's state
@@ -27,6 +27,7 @@ import { dailyView } from '../daily';
 import { CHAIN, playerRead } from '../ops';
 import { getSave, rev } from '../state';
 import { ago } from './fmt';
+import { renderWeek, weekSig } from './ranks';
 
 /** Waters whose details are open. */
 const open = new Set<number>();
@@ -37,14 +38,16 @@ const num = (n: number): string => n.toLocaleString('en-US');
 const castWord = (n: number): string => (n === 1 ? 'cast' : 'casts');
 const DATE = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
+let redraw: () => void = () => {};
+
 export function initProfile(host: HTMLElement): () => void {
-  return mount(
+  return (redraw = mount(
     host,
     () => {
       if (location.hash !== '#/profile') return 'closed';
       const c = careerView();
       const d = dailyView();
-      return sigOf(rev(), state.wallet?.address, playerRead(), c.status, c.stale, Math.round(c.progress * 100), c.counted, c.gap, c.pending, d.status, d.streak, d.streakOpen, [...open], speciesOpen);
+      return sigOf(rev(), state.wallet?.address, playerRead(), c.status, c.stale, Math.round(c.progress * 100), c.counted, c.gap, c.pending, d.status, d.streak, d.streakOpen, [...open], speciesOpen, weekSig());
     },
     render,
     // the sign-in is being restored or the account is being read: neither "sign in" nor an empty career
@@ -54,7 +57,7 @@ export function initProfile(host: HTMLElement): () => void {
       blankBox(220),
       blankBox(180),
     ]),
-  );
+  ));
 }
 
 const dot = (speciesId: number): HTMLElement => h('span', { class: RARITY_CLASS[SPECIES[speciesId].rarity] }, h('span', { class: 'dot' }), SPECIES[speciesId].name);
@@ -321,14 +324,14 @@ function progress(s: Save, mastery: LocationMastery[]): HTMLElement {
       'div',
       { class: 'pf-tiles' },
       tile('Location mastery', `${sum.tiers}/${sum.tiersTotal}`, h('span', { class: 'd' }, `${sum.title}. `, link('Collection', 'dex')), 'pf-wide'),
-      tile('Collections complete', `${collections.filter((a) => a.done).length}/${collections.length}`, h('span', { class: 'd' }, `${done}/${ach.length} achievements${waiting ? `, ${waiting} to claim` : ''}. `, link('Ranks', 'ranks')), 'pf-wide'),
+      tile('Collections complete', `${collections.filter((a) => a.done).length}/${collections.length}`, h('span', { class: 'd' }, `${done}/${ach.length} achievements${waiting ? `, ${waiting} to claim` : ''}. `, link('Achievements', 'achievements')), 'pf-wide'),
       tile(
         'Daily streak',
         d.streak === null ? '—' : `${d.streak}${d.streakOpen && d.streak > 0 ? '+' : ''}`,
         h('span', { class: 'd' }, d.streak === null ? (d.status === 'guest' ? 'sign in to see it. ' : d.status === 'error' ? 'could not be read just now. ' : 'being counted… ') : `${d.streak === 1 ? 'day' : 'days'} in a row with all three challenges done. `, link('Daily', 'daily')),
         'pf-wide',
       ),
-      tile('Saved trophies', num(trophies), h('span', { class: 'd' }, 'in your keepnet now. ', link('Trophies', 'trophy')), 'pf-wide'),
+      tile('Saved trophies', num(trophies), h('span', { class: 'd' }, 'in your keepnet now. ', link('Trophy Room', 'trophy')), 'pf-wide'),
     ),
     h(
       'div',
@@ -344,6 +347,13 @@ function progress(s: Save, mastery: LocationMastery[]): HTMLElement {
       ),
     ),
   );
+}
+
+// ------------------------------------------------------------------ 5. the week's log
+
+/** Every angler's week beside the player's own: history and community statistics, with nothing to win. */
+function week(): HTMLElement {
+  return h('section', { class: 'card pf-card pf-week', attrs: { id: 'week' } }, h('h3', { text: 'Weekly fishing log' }), ...renderWeek(redraw));
 }
 
 // ------------------------------------------------------------------ the page
@@ -373,5 +383,5 @@ function render(): HTMLElement[] {
   }
   const s = getSave();
   const mastery = allMastery(s.dex);
-  return [head, overview(s), byLocation(s, careerView(), mastery), records(s), progress(s, mastery)];
+  return [head, overview(s), byLocation(s, careerView(), mastery), records(s), progress(s, mastery), week()];
 }

@@ -262,7 +262,7 @@ export type CardStatus = 'upcoming' | 'active' | 'pending' | 'winner' | 'none' |
 export const CARD_LABEL: Record<CardStatus, string> = {
   upcoming: 'Upcoming',
   active: 'Active',
-  pending: 'Pending finalization',
+  pending: 'Awaiting final result',
   winner: 'Winner found',
   none: 'No winner',
   off: 'Called off',
@@ -291,7 +291,7 @@ export type PrizeState = 'unfunded' | 'escrow' | 'claimable' | 'claimed' | 'retu
 
 export const PRIZE_LABEL: Record<PrizeState, string> = {
   unfunded: 'not funded yet',
-  escrow: 'held in escrow',
+  escrow: 'prize secured',
   claimable: 'waiting for the winner to claim',
   claimed: 'claimed by the winner',
   returnable: 'back to the sponsor: not taken yet',
@@ -306,6 +306,56 @@ export function prizeState(s: HuntFacts, now: number): PrizeState {
   if (c === 'winner') return 'claimable';
   if (c === 'none' || c === 'off') return 'returnable';
   return 'escrow';
+}
+
+// ------------------------------------------------------------------ a hunt, as its own page tells it
+
+/**
+ * Where a hunt stands for the angler looking at it. The card status above is the hunt's own; this adds what only
+ * the page of one hunt has room for: whether the prize is in, whether a cast of the player's is still being
+ * checked, and whose the prize is to take.
+ *
+ *   upcoming    not opened yet, the prize is in
+ *   unfunded    not opened yet, the prize is not in: it opens only if the whole prize arrives before the start
+ *   active      taking casts
+ *   confirming  taking casts or just closed, and a cast of the player's that hooked the target is not settled yet
+ *   closing     casting is over, catches made in time can still be confirmed, nobody holds one
+ *   awaiting    somebody holds the catch, and an earlier cast could still come first
+ *   claimable   final, and the prize is the player's to take
+ *   won         final, somebody else's prize, not taken yet
+ *   claimed     final, prize paid
+ *   expired     over with no winner
+ *   off         called off before it started
+ */
+export type HuntStage = 'upcoming' | 'unfunded' | 'active' | 'confirming' | 'closing' | 'awaiting' | 'claimable' | 'won' | 'claimed' | 'expired' | 'off';
+
+export const STAGE_LABEL: Record<HuntStage, string> = {
+  upcoming: 'Upcoming',
+  unfunded: 'Upcoming · prize not in yet',
+  active: 'Active',
+  confirming: 'Confirming your catch',
+  closing: 'Awaiting final result',
+  awaiting: 'Winner awaiting final result',
+  claimable: 'Yours to claim',
+  won: 'Completed · winner found',
+  claimed: 'Completed · prize claimed',
+  expired: 'Ended · no winner',
+  off: 'Called off',
+};
+
+/** `checking`: a cast of the player's hooked the target and has not been settled (recorded, beaten or lost) yet. */
+export function huntStage(s: HuntFacts, now: number, player?: string | null, checking = false): HuntStage {
+  const st = statusAt(s, now);
+  if (st === 'cancelled') return 'off';
+  if (st === 'expired') return 'expired';
+  if (st === 'upcoming') return s.sponsor ? 'upcoming' : 'unfunded';
+  if (st === 'winner') {
+    if (now <= s.finalAt) return 'awaiting';
+    if (s.paid) return 'claimed';
+    return !!player && s.winner?.player.toLowerCase() === player.toLowerCase() ? 'claimable' : 'won';
+  }
+  if (checking) return 'confirming';
+  return st === 'active' ? 'active' : 'closing';
 }
 
 // ------------------------------------------------------------------ a week, as the page tells it

@@ -1,0 +1,95 @@
+/* ============================================================ touch and small screens: the pond's minigame
+   Loaded last. The rules here are about fingers, not looks: what must not scroll, select or shift while a fish
+   is on the line, and how big the things to press are. Nothing here changes how hard a fight is. */
+
+/* While the float is out or the fish is on, the scene is a control: a finger on it must not scroll the page,
+   select text or call up the long-press menu. */
+.scene:has(.btn-reel:not(.hidden)),
+.scene:has(.reel:not(.hidden)) {
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: contain;
+}
+.reel,
+.reel-hold,
+.btn-reel {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+/* Hook! and Land it: big enough to hit without aiming */
+.btn-reel {
+  min-width: 132px;
+  min-height: 52px;
+  padding: 14px 26px;
+  font-size: 17px;
+  touch-action: manipulation;
+}
+.reel-hold {
+  min-height: 52px;
+  font-size: 16px;
+}
+/* the prompt changes its words through a fight: it keeps its line, so nothing under it moves */
+.reel-prompt {
+  min-height: 21px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.reel-coach b {
+  color: var(--accent-hi);
+}
+
+@media (max-width: 640px) {
+  /* a bar across the bottom of the scene, under the thumb of either hand */
+  .btn-reel {
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
+    min-height: 60px;
+    font-size: 20px;
+  }
+  .btn-reel:active:not(:disabled) {
+    left: 12px;
+    right: 12px;
+    bottom: 11px;
+  }
+  .reel {
+    left: 8px;
+    right: 8px;
+    bottom: 8px;
+    gap: 7px;
+    padding: 10px;
+  }
+  .reel-prompt {
+    font-size: 16px;
+  }
+  .reel-note.reel-rule {
+    font-size: 11.5px;
+    line-height: 1.3;
+  }
+  .reel-hold {
+    min-height: 56px;
+  }
+  /* the hint over the water sits between the status and the Hook bar */
+  .coach-scene {
+    top: 44px;
+    left: 8px;
+    right: 8px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn-reel,
+  .scene-status::before {
+    animation: none;
+  }
+  .reveal {
+    animation: none;
+  }
+  /* the needle and the fish keep easing between ticks: that is the gauge being readable, not decoration */
+}

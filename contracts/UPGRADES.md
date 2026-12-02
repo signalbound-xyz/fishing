@@ -679,6 +679,37 @@ changed by this release.
 **Season Hunt** does not ask for a fight: a hit is decided by its draw alone. Tying the trophy and the prize to a
 fight needs a new hunt contract: SEASON_HUNT.md, "The reel fight and the hunt".
 
+## Release 006: landed casts are marked (prepared, not deployed)
+
+**Not on any network.** In the source since December 2026; the next upgrade of the game would be this one. It
+needs the owner's go-ahead like every upgrade, and by itself it changes nothing a player can see.
+
+```solidity
+mapping(address => mapping(uint256 => uint256)) internal landedCasts;   // appended after reelJudge: slot 31
+// at the end of _reel, after the fish is minted:
+landedCasts[player][c.nonce >> 8] |= 1 << (c.nonce & 255);
+```
+
+One bit per cast of a player, set when the cast's fish is minted and never cleared. A cast that found nothing, a
+bottle, a fish that got away and a cast that was never reeled in leave their bit unset. No function, event, error
+or rule changes; a cast, a fight, a fish and every price are what they were in release 005. It costs 75 bytes
+(24,239, 337 free) and one storage write per landed fish (a new word once per 256 casts of a player, an update of
+a warm word otherwise).
+
+**Why:** the season hunt in the source counts a hit only for a cast marked here (`SEASON_HUNT.md`, "The reel fight
+and the hunt"). The mapping has no getter in the game, for room: `GameLens.landed(player, nonce)` names it and the
+hunt reads the word through `extsload`, so **the lens of this build has to be deployed with the upgrade**
+(`LANDED_SLOT = 31` in both; `test_the_hunt_reads_the_games_own_mark` and `GameLens` tests hold the slot).
+
+**Compatibility.** `./check-layout.sh` against release 005: one state variable appended, nothing moved. Casts
+made before the upgrade are not marked, which is right: no hunt asks about them. The first hunt, the tournaments,
+the daily reward and the released client work unchanged. `script/SeasonHunt.s.sol` refuses to attach a version 2
+hunt to a game that still runs an earlier release.
+
+**Procedure.** As in "The procedure": pause casting, wait for still water, `./preflight.sh fluent_testnet`,
+`Upgrade.s.sol`, deploy the lens and record it in `deployments/<chainId>.json`, record the release (`006`),
+resume. Then, separately and later, the new hunt ("Season Hunt", and `SEASON_HUNT.md`, "The migration").
+
 ## Contract size
 
 **Fluent enforces EIP-170.** Checked on Fluent Testnet by simulating a contract creation (`eth_estimateGas`, no
@@ -692,12 +723,13 @@ transaction): a runtime of 24,576 bytes is accepted, 24,577 is refused with `Cre
 | release 003, on Fluent Testnet until 25 November 2026: the above plus the Season Hunt hook | 24,293 | 283 |
 | release 004, on Fluent Testnet on 25 November 2026: still water and the long window (565 bytes), five views moved to the lens | 23,855 | 721 |
 | release 005, on Fluent Testnet now: trophies are not sold (52 bytes), four more views moved to the lens, the reel fight (577 bytes) | 24,164 | 412 |
+| release 006, in the source, not deployed: landed casts are marked (75 bytes) | 24,239 | 337 |
 
 `DailyRewards`, the plain contract that goes with the daily reward hook, is 3,802 bytes; `SeasonHunt` is 15,455 as
-deployed and 19,362 in the source, with tickets; `DrandBeacon` is 4,158. See "The daily reward" and "Season Hunt"
+deployed and 20,470 in the source, with tickets and the landing rule (4,106 free); `DrandBeacon` is 4,158. See "The daily reward" and "Season Hunt"
 above.
 
-**412 bytes are left, on the chain and in the source.** `GameLens`, a plain contract, is 13,951 bytes
+**412 bytes are left on the chain, 337 in the source (release 006).** `GameLens`, a plain contract, is 13,951 bytes
 in release 004 and 14,144 in release 005; `ReelJudge` is 1,404 and `FightVerifier` 2,018. The Season Hunt hook was first written to land the trophy through the game's own
 catch code (dex, XP, the `Caught` event): 2,078 bytes, which did not fit. What is in the source mints the fish and
 nothing else. The next feature that needs code in `FishingGame` needs one of the options under "What 1,236 bytes

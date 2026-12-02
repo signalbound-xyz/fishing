@@ -19,8 +19,28 @@ import { rarityTag } from './fmt';
 export const atLanding = (): boolean => location.hash === '' || location.hash === '#';
 
 const blend = (n: number): string => n.toLocaleString('en-US', { maximumFractionDigits: 2 });
-const enter = (cls = ''): HTMLElement =>
-  h('a', { class: `btn btn-cast ld-enter ${cls}`.trim(), attrs: { href: '#/' } }, 'Catch the fish', h('span', { class: 'ld-arrow', text: '→', attrs: { 'aria-hidden': 'true' } }));
+/**
+ * The way in, when the game takes signed-in players only: opens the sign-in, and says which page of the game to
+ * open once the player is in. Null: the game is open to all, and the links below simply lead there.
+ */
+let signIn: ((page: string) => void) | null = null;
+/** A link into the game that asks for the sign-in first where one is needed. */
+const into = (page: string): { attrs: { href: string }; onclick?: (e: Event) => void } => ({
+  attrs: { href: page },
+  ...(signIn
+    ? {
+        onclick: (e: Event) => {
+          e.preventDefault();
+          signIn?.(page);
+        },
+      }
+    : {}),
+});
+const enter = (cls = ''): HTMLElement => {
+  const label = ['Catch the fish', h('span', { class: 'ld-arrow', text: '→', attrs: { 'aria-hidden': 'true' } })];
+  const klass = `btn btn-cast ld-enter ${cls}`.trim();
+  return h('a', { class: klass, ...(signIn ? { title: 'Sign in with a Fluent ID or connect a wallet' } : {}), ...into('#/') }, ...label);
+};
 
 // ------------------------------------------------------------------ the cast that plays by itself
 
@@ -126,7 +146,7 @@ function hookEnd(): HTMLElement {
     prize
       ? h(
           'a',
-          { class: 'ld-prize', attrs: { href: '#/hunt' } },
+          { class: 'ld-prize', ...into('#/hunt') },
           art,
           h(
             'span',
@@ -181,7 +201,8 @@ function deep(): HTMLElement {
 
 // ------------------------------------------------------------------ the page
 
-export function initLanding(host: HTMLElement): () => void {
+export function initLanding(host: HTMLElement, connect: ((page: string) => void) | null = null): () => void {
+  signIn = connect;
   const st = stage();
   const top = h(
     'section',

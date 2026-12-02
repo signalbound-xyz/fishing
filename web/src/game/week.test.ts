@@ -12,6 +12,7 @@ import {
   currentWeek,
   featuredHunt,
   groupWeeks,
+  huntStage,
   pageState,
   pastWeeks,
   planWeek,
@@ -190,6 +191,51 @@ describe('a hunt over time', () => {
     expect(takesCasts(upcoming, upcoming.end)).toBe(false);
     expect(takesCasts(null, NOW)).toBe(false);
     expect(statusAt(upcoming, upcoming.end + 1)).toBe('closing');
+  });
+});
+
+describe('where a hunt stands for the angler looking at it', () => {
+  const base = scene('monday').seasons.find((s) => s.id === 4)!;
+  const open = { ...base, status: 'upcoming' as const, winner: null, paid: false, returned: false };
+  const time = open.start + HOUR;
+  const hooked = (player: string) => ({ ...open, status: 'winner' as const, winner: { player, seq: 3, blockNumber: 1n, time, rod: 0, lure: null, water: 0 }, finalAt: time + open.settleWindow });
+
+  it('upcoming with its prize in, and upcoming without it', () => {
+    expect(huntStage(open, open.start - 1, ME)).toBe('upcoming');
+    expect(huntStage({ ...open, sponsor: null }, open.start - 1, ME)).toBe('unfunded');
+  });
+
+  it('active, and confirming only while a cast of the player hooked the fish and is not settled', () => {
+    expect(huntStage(open, open.start + 1, ME)).toBe('active');
+    expect(huntStage(open, open.start + 1, ME, true)).toBe('confirming');
+    // casting is over: a catch made in time can still be confirmed
+    expect(huntStage(open, open.end + 1, ME)).toBe('closing');
+    expect(huntStage(open, open.end + 1, ME, true)).toBe('confirming');
+  });
+
+  it('a recorded catch waits for its window, whoever is looking', () => {
+    expect(huntStage(hooked(OTHER), time + 60, ME)).toBe('awaiting');
+    expect(huntStage(hooked(ME), time + 60, ME)).toBe('awaiting');
+    // a cast of the player still being checked does not hide that somebody already holds the catch
+    expect(huntStage(hooked(OTHER), time + 60, ME, true)).toBe('awaiting');
+  });
+
+  it('a final result is the winner’s to claim, then claimed, and never anybody else’s', () => {
+    const mine = hooked(ME);
+    const after = mine.finalAt + 1;
+    expect(huntStage(mine, after, ME)).toBe('claimable');
+    expect(huntStage(mine, after, ME.toUpperCase().replace('0X', '0x'))).toBe('claimable');
+    expect(huntStage(mine, after, OTHER)).toBe('won');
+    expect(huntStage(mine, after, null)).toBe('won');
+    expect(huntStage({ ...mine, paid: true }, after, ME)).toBe('claimed');
+    expect(huntStage({ ...mine, paid: true }, after, OTHER)).toBe('claimed');
+  });
+
+  it('no winner, and called off', () => {
+    expect(huntStage(open, open.end + open.settleWindow + 1, ME)).toBe('expired');
+    expect(huntStage({ ...open, status: 'expired' as const }, open.end + DAY, ME, true)).toBe('expired');
+    expect(huntStage({ ...open, status: 'cancelled' as const }, open.start + 1, ME)).toBe('off');
+    expect(huntStage({ ...open, sponsor: null }, open.start + 1, ME)).toBe('off');
   });
 });
 

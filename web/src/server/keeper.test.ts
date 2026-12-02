@@ -22,6 +22,8 @@ interface WorldOptions {
   /** Without a key nothing can be sent. */
   key?: boolean;
   counts?: boolean;
+  /** The hunt counts a hit only for a cast whose fish was landed (SeasonHunt version 2). */
+  landingRule?: boolean;
 }
 
 /** A chain the keeper can read and write, with everything it did written down. */
@@ -42,6 +44,8 @@ function world(o: WorldOptions = {}) {
     paused: false,
     balance: 10n ** 17n,
     settled: [] as { season: number; seq: number; proof: Hex }[],
+    /** what became of an attempt's own cast, by seq; an attempt not named here landed its fish */
+    landing: new Map<number, 'water' | 'lost'>(),
     reeled: [] as Address[],
     asked: { randomness: 0, outcome: 0, drand: 0, logs: [] as [bigint, bigint][] },
     /** what the contract answers when it disagrees with the arithmetic */
@@ -104,12 +108,14 @@ function world(o: WorldOptions = {}) {
           if (st.outcomeOverride) return st.outcomeOverride;
           return rnd(a) ? (isHit(a) ? 'hit' : 'miss') : 'wait';
         },
+        ...(o.landingRule ? { landing: async (a: SeasonAttempt) => st.landing.get(a.seq) ?? ('landed' as const) } : {}),
         async settle(a, proof) {
           st.failSettle?.();
           const s = st.seasons.find((x) => x.id === a.season)!;
           if (s.hooked && a.seq >= s.winnerSeq) throw new Error('TargetAlreadyHooked');
           if (T0 + Number(st.head) > a.time + s.settleWindow) throw new Error('TooLate');
           if (!isHit(a)) throw new Error('NoCatch');
+          if (o.landingRule && st.landing.has(a.seq)) throw new Error('NotLanded');
           Object.assign(s, { hooked: true, winnerSeq: a.seq });
           st.settled.push({ season: a.season, seq: a.seq, proof });
         },
@@ -199,6 +205,72 @@ describe('the hits of a season hunt', () => {
     const again = await w.run();
     expect(again.hunt).toMatchObject({ attempts: 0, hits: 0, settled: 0 });
     expect(w.st.settled.length).toBe(1);
+  });
+
+  it('on a hunt that asks for a landed fish, records a hit whose cast landed one', async () => {
+    const w = world({ landingRule: true });
+    const s = w.season();
+    const hit = w.attempt(s, 400, true);
+    const r = await w.run();
+    expect(r.hunt).toMatchObject({ hits: 1, settled: 1, slipped: 0, fighting: 0 });
+    expect(w.st.settled.map((x) => x.seq)).toEqual([hit.seq]);
+  });
+
+  it('sends nothing for a hit whose fish got away, and records the next hit that was landed', async () => {
+    const w = world({ landingRule: true });
+    const s = w.season();
+    const slipped = w.attempt(s, 700, true);
+    const landed = w.attempt(s, 500, true);
+    w.st.landing.set(slipped.seq, 'lost');
+    const r = await w.run();
+    expect(r.hunt).toMatchObject({ hits: 2, settled: 1, slipped: 1 });
+    expect(w.st.settled.map((x) => x.seq)).toEqual([landed.seq]);
+    expect(r.failed).toBe(0);
+  });
+
+  it('does not look twice at a hit that slipped away', async () => {
+    const w = world({ landingRule: true });
+    const s = w.season();
+    const slipped = w.attempt(s, 700, true);
+    w.st.landing.set(slipped.seq, 'lost');
+    expect((await w.run()).hunt).toMatchObject({ hits: 1, slipped: 1, settled: 0 });
+    expect((await w.run()).hunt).toMatchObject({ attempts: 0, hits: 0, slipped: 0 });
+    expect(w.st.settled).toEqual([]);
+  });
+
+  it('leaves a hit whose fish is still on the line to its player, and records it once the fish is landed', async () => {
+    const w = world({ landingRule: true });
+    const s = w.season();
+    const fighting = w.attempt(s, 700, true);
+    w.st.landing.set(fighting.seq, 'water');
+    const first = await w.run();
+    expect(first.hunt).toMatchObject({ hits: 1, fighting: 1, settled: 0 });
+    expect(first.notes.join(' ')).toContain('still on the line');
+    expect(w.st.settled).toEqual([]);
+    w.st.landing.delete(fighting.seq); // the player landed it
+    expect((await w.run()).hunt).toMatchObject({ hits: 1, fighting: 0, settled: 1 });
+    expect(w.st.settled.map((x) => x.seq)).toEqual([fighting.seq]);
+  });
+
+  it('records a later landed hit while an earlier one is still being fought, and the earlier one takes over when it lands', async () => {
+    const w = world({ landingRule: true });
+    const s = w.season();
+    const early = w.attempt(s, 700, true);
+    const late = w.attempt(s, 500, true);
+    w.st.landing.set(early.seq, 'water');
+    expect((await w.run()).hunt).toMatchObject({ fighting: 1, settled: 1 });
+    expect(w.st.settled.map((x) => x.seq)).toEqual([late.seq]);
+    w.st.landing.delete(early.seq);
+    expect((await w.run()).hunt).toMatchObject({ settled: 1 });
+    expect(w.st.settled.map((x) => x.seq)).toEqual([late.seq, early.seq]);
+  });
+
+  it('on the first hunt, which has no such rule, the draw alone is recorded as before', async () => {
+    const w = world();
+    const s = w.season();
+    const hit = w.attempt(s, 400, true);
+    w.st.landing.set(hit.seq, 'lost'); // nothing asks
+    expect((await w.run()).hunt).toMatchObject({ hits: 1, settled: 1, slipped: 0 });
   });
 
   it('lets an earlier hit take the catch over from a later one already recorded', async () => {

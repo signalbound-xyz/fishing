@@ -8,6 +8,11 @@ import {MockBlend} from "./Base.t.sol";
 import {FishingGame} from "../src/FishingGame.sol";
 import {SeasonHunt} from "../src/SeasonHunt.sol";
 
+/// @dev The test world's hands: a player's fight is played there (test/GameState.sol, `_landWith`).
+interface IReeler {
+    function reelFor(address who, bool well) external;
+}
+
 /// @dev Everything anybody can do to a hunt, in any order: seasons are announced, funded, called off, fished,
 ///      settled, finalised, claimed, refunded and rolled over, with time moving in between. It keeps its own
 ///      books, to hold the contract's against.
@@ -23,6 +28,8 @@ contract HuntHandler is CommonBase, StdUtils {
     uint256 public paidOut; // to winners
     uint256 public refunded; // back to the sponsor
     uint256 public casts;
+    uint256 public landings; // casts reeled in by a player who fights well
+    uint256 public letGo; // casts reeled in with no fight
     uint256 public hits;
     uint256 public takeovers; // an earlier hit took the catch from a later one
     /// @dev Set when something happened that must never happen; the reason is in `broken`.
@@ -46,6 +53,23 @@ contract HuntHandler is CommonBase, StdUtils {
         address[] memory players_
     ) {
         (hunt, game, blend, owner, sponsor, players) = (hunt_, game_, blend_, owner_, sponsor_, players_);
+        reeler = IReeler(msg.sender);
+    }
+
+    IReeler internal reeler;
+
+    /// @dev `who` reels in the cast they have in the water, if its block has come: well, or with no fight at all.
+    function _reel(address who, bool well) internal {
+        uint64 target = game.castOf(who).targetBlock;
+        if (target == 0 || vm.getBlockNumber() <= target) return;
+        reeler.reelFor(who, well);
+        if (well) landings++;
+        else letGo++;
+    }
+
+    /// @dev A player reels in, with a good fight or a lost one.
+    function reel(uint256 who, bool well) external watched {
+        _reel(players[who % players.length], well);
     }
 
     /// @dev After every action: a result that was final once is the same for ever, and the hit that holds the
@@ -137,7 +161,10 @@ contract HuntHandler is CommonBase, StdUtils {
         uint64 first = hunt.season(id).attempts;
         uint256 n = 1 + who % players.length;
         for (uint256 i; i < n; i++) {
-            vm.prank(players[(who + i) % players.length]);
+            address p = players[(who + i) % players.length];
+            // the line is brought in before the next cast, three times out of four by a player who lands the fish
+            _reel(p, uint256(keccak256(abi.encode(seed, i))) % 4 != 0);
+            vm.prank(p);
             try hunt.cast(id, 0) {
                 casts++;
             } catch {}
@@ -147,14 +174,28 @@ contract HuntHandler is CommonBase, StdUtils {
         _mine(3);
         // Half of the time whoever builds the block picks a hash under which one of these attempts hooks the
         // target: what a sequencer can do with this beacon, and what makes hits common enough to test with.
+        // The same hash decides what the ordinary casts find, so it is one under which that attempt's cast holds a
+        // fish; whether the fish is then landed is the player's doing, here and in `reel`.
         bool rigged = seed % 2 == 0 && last > first;
+        address lucky;
         for (uint256 tries; tries < 300; tries++) {
-            vm.setBlockhash(target, keccak256(abi.encode("hash", _nonce++)));
+            bytes32 hash = keccak256(abi.encode("hash", _nonce++));
+            vm.setBlockhash(target, hash);
             if (!rigged) break;
-            bool hit;
-            for (uint64 seq = first; seq < last && !hit; seq++) hit = hunt.outcome(id, seq, "");
-            if (hit) break;
+            for (uint64 seq = first; seq < last && lucky == address(0); seq++) {
+                address p = hunt.attemptOf(id, seq).player;
+                if (hunt.outcome(id, seq, "") && _bites(p, hash)) lucky = p;
+            }
+            if (lucky != address(0)) break;
         }
+        if (lucky != address(0) && seed % 5 != 1) _reel(lucky, true);
+    }
+
+    /// @dev Whether the cast `who` has in the water finds a fish under `hash` (FishingGame._reel).
+    function _bites(address who, bytes32 hash) internal view returns (bool) {
+        FishingGame.Cast memory c = game.castOf(who);
+        (, uint256 biteBps,,,) = game.loadout(c.rod, c.lure, c.special, c.locationId);
+        return uint256(keccak256(abi.encode(hash, who, c.nonce, address(game)))) % 10_000 < biteBps;
     }
 
     function settle(uint256 seed, uint256 seqSeed) external watched {
@@ -174,7 +215,9 @@ contract HuntHandler is CommonBase, StdUtils {
             } catch {}
         }
         (bool over,) = hunt.result(id);
+        bool landed = hunt.landingOf(id, seq) == SeasonHunt.Landing.Landed;
         try hunt.settle(id, seq, "") {
+            if (!landed) broken = "a hit was recorded for a cast that landed nothing";
             if (over) broken = "a hit was settled after the result was final";
             if (_settled[id] && seq >= _lowest[id]) broken = "a later hit displaced an earlier one";
             hits++;
@@ -260,6 +303,29 @@ contract SeasonHuntInvariantTest is HuntBase {
         targetContract(address(handler));
     }
 
+    /// @dev For the handler: `who` reels in. A good fight lands the fish if one is on the line.
+    function reelFor(address who, bool well) external {
+        require(msg.sender == address(handler), "the handler only");
+        if (well) {
+            _reelIn(who);
+        } else {
+            vm.prank(who);
+            game.reel("");
+        }
+    }
+
+    /// @dev The rule of this hunt: whoever holds the catch landed the fish of the winning cast, and the game says
+    ///      so itself.
+    function invariant_the_catch_is_held_by_a_landed_cast() public view {
+        uint256 n = hunt.count();
+        for (uint256 id; id < n; id++) {
+            SeasonHunt.Season memory s = hunt.season(id);
+            if (!s.hooked) continue;
+            address winner = hunt.attemptOf(id, s.winnerSeq).player;
+            assertTrue(lens.landed(winner, hunt.castNonceOf(id, s.winnerSeq)), "the catch is held by a cast that landed nothing");
+        }
+    }
+
     /// @dev The hunt holds exactly what it owes: the prizes of funded seasons that were neither paid nor
     ///      returned. Nothing more can leave it, and nothing it owes is missing.
     function invariant_the_escrow_is_whole() public view {
@@ -297,6 +363,8 @@ contract SeasonHuntInvariantTest is HuntBase {
     /// @dev What a run reached, to see that the invariants were held against real seasons (forge test -vv).
     function afterInvariant() public {
         emit log_named_uint("casts", handler.casts());
+        emit log_named_uint("reeled in well", handler.landings());
+        emit log_named_uint("reeled in with no fight", handler.letGo());
         emit log_named_uint("hits settled", handler.hits());
         emit log_named_uint("takeovers", handler.takeovers());
         emit log_named_uint("paid to winners", handler.paidOut());

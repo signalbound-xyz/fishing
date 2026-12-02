@@ -6,7 +6,7 @@ import { emit, state, subscribe } from '../store';
 import { initTackle } from '../tackle/page';
 import { h } from '../ui/dom';
 import { toast } from '../ui/toast';
-import { initCollection } from './ui/collection';
+import { initCollection, openCollection, type CollectionView } from './ui/collection';
 import { initCup, tickCup } from './ui/cup';
 import { initHunt, tickHunt } from './ui/hunt';
 import { dailyBadge, initDaily } from './ui/daily';
@@ -14,10 +14,9 @@ import { initLocalHeader, playerExpected, tickLocalHeader } from './ui/header';
 import { initKeepnet } from './ui/keepnet';
 import { atLanding, initLanding } from './ui/landing';
 import { initPond, pondBusy, tickPond } from './ui/pond';
-import { initRanks, tickRanks } from './ui/ranks';
+import { tickRanks } from './ui/ranks';
 import { initProfile } from './ui/profile';
 import { initStats } from './ui/stats';
-import { initTrophies } from './ui/trophies';
 import { catalogMismatches, forgetInventory } from './chain';
 import { wantCareer } from './career';
 import { CHAIN, refresh, refreshStandings } from './ops';
@@ -31,21 +30,21 @@ const headerEl = h('header', { class: 'header' });
 const sceneEl = h('div', { class: 'scene' });
 const controlsEl = h('div', { class: 'controls card' });
 
-type Tab = 'inv' | 'daily' | 'dex' | 'trophy' | 'ranks';
+// Three tabs beside the water: what is in the net, what today asks for, and everything collected. The trophies and
+// the special fish are sections of the Collection; the week's log is on the Stats page.
+type Tab = 'inv' | 'daily' | 'dex';
 const TABS: [Tab, string][] = [
   ['inv', 'Keepnet'],
   ['daily', 'Daily'],
   ['dex', 'Collection'],
-  ['trophy', 'Trophies'],
-  ['ranks', 'Ranks'],
 ];
 const panels: Record<Tab, HTMLElement> = {
   inv: h('div', { class: 'panel' }),
   daily: h('div', { class: 'panel' }),
   dex: h('div', { class: 'panel' }),
-  trophy: h('div', { class: 'panel' }),
-  ranks: h('div', { class: 'panel' }),
 };
+/** Where the names other parts of the page ask for lead, the two former tabs among them. */
+const SECTIONS: Record<string, CollectionView> = { dex: 'species', species: 'species', trophy: 'room', special: 'special', achievements: 'achievements' };
 const TAB_KEY = 'onchain-fishing:play-tab';
 let tab: Tab = (() => {
   try {
@@ -68,8 +67,16 @@ function paintDailyTab(): void {
 // Another part of the page asks for a tab (the daily strip under the Cast button): open it and bring it into view,
 // since on a phone the tabs sit under the controls.
 window.addEventListener('fishing:open-tab', (e) => {
-  const k = (e as CustomEvent<string>).detail as Tab;
-  if (!TABS.some(([t]) => t === k)) return;
+  const want = (e as CustomEvent<string>).detail;
+  // the week's log moved to the Stats page
+  if (want === 'ranks') {
+    location.hash = '#/profile';
+    return;
+  }
+  const section = SECTIONS[want];
+  const k: Tab | undefined = section ? 'dex' : TABS.find(([t]) => t === want)?.[0];
+  if (!k) return;
+  if (section) openCollection(section);
   selectTab(k);
   tabBtns[0].parentElement?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 });
@@ -81,7 +88,7 @@ function selectTab(k: Tab): void {
     /* a remembered tab is a convenience only */
   }
   tabBtns.forEach((b) => b.classList.toggle('active', b.dataset.tab === k));
-  // five tabs do not fit a narrow column: keep the chosen one in sight
+  // on a narrow column keep the chosen tab in sight
   const btn = tabBtns.find((b) => b.dataset.tab === k);
   const nav = btn?.parentElement;
   if (btn && nav) nav.scrollLeft = btn.offsetLeft - (nav.clientWidth - btn.offsetWidth) / 2;
@@ -114,22 +121,45 @@ app.append(
     'footer',
     { class: 'footer' },
     CHAIN ? `${chain.name} (${CHAIN_ID}) · game ${deployment?.game} · every catch is decided and stored onchain` : 'Local game · progress is saved in this browser · no contracts or transactions',
-    ' · ',
-    // the player's own numbers are on the Stats page (#/profile); this one is the browser's telemetry log, for debugging
-    h('a', { text: 'Debug telemetry', title: 'What this browser has recorded about your play, for debugging. Nothing is sent anywhere. Your fishing career is on the Stats page.', attrs: { href: '#/stats' } }),
+    // the player's own numbers are on the Stats page (#/profile); this one is the browser's telemetry log, for debugging.
+    // It is a page of the game, so the front page does not offer it
+    h(
+      'span',
+      { class: 'ft-debug' },
+      ' · ',
+      h('a', { text: 'Debug telemetry', title: 'What this browser has recorded about your play, for debugging. Nothing is sent anywhere. Your fishing career is on the Stats page.', attrs: { href: '#/stats' } }),
+    ),
   ),
 );
 selectTab(tab);
 
-/** The front page is for visitors: with a player signed in (or on the way in) the bare address is the pond. */
-function skipLanding(): boolean {
-  if (!atLanding() || !playerExpected(Date.now())) return false;
-  history.replaceState(null, '', '#/');
+/**
+ * On the contracts the game is for a signed-in player and the front page is for everybody else. A player (signed
+ * in, or on the way in) never stays on the front page; a visitor never gets past it: any page of the game they
+ * ask for is remembered and opened once they are in. Signing out leads to the front page at once. Without a way
+ * to sign in (the local game, or no Fluent Connect configured) nothing is closed.
+ */
+const GATED = CHAIN && FLUENT_CONFIGURED;
+let wanted: string | null = null;
+let signingOut = false;
+function guard(): boolean {
+  const player = playerExpected(Date.now());
+  if (atLanding()) {
+    if (!player) return false;
+    history.replaceState(null, '', wanted ?? '#/');
+    wanted = null;
+    return true;
+  }
+  if (!GATED || player) return false;
+  // after an explicit sign-out the next sign-in starts at the pond, not where the last player left off
+  wanted = signingOut ? null : location.hash;
+  signingOut = false;
+  history.replaceState(null, '', location.pathname + location.search);
   return true;
 }
 
 function route(): void {
-  skipLanding();
+  guard();
   const tackle = location.hash === '#/tackle';
   const cup = location.hash === '#/cup';
   const hunt = location.hash === '#/hunt';
@@ -185,6 +215,7 @@ const renders = [
     connectFluent: openFluentConnect,
     openAccount: openFluentAccount,
     disconnect: () => {
+      signingOut = true;
       state.wallet = null;
       if (CHAIN) {
         forgetInventory();
@@ -199,18 +230,24 @@ const renders = [
   initDaily(panels.daily, pondBusy),
   paintDailyTab,
   initCollection(panels.dex),
-  initTrophies(panels.trophy),
-  initRanks(panels.ranks),
   initTackle(tackleEl, true),
-  initLanding(landingEl),
+  initLanding(
+    landingEl,
+    GATED
+      ? (page) => {
+          wanted = page;
+          openFluentConnect();
+        }
+      : null,
+  ),
   initHunt(huntEl),
   initCup(cupEl),
   initStats(statsEl),
   initProfile(profileEl),
 ];
 subscribe(() => {
-  // the sign-in can finish while the front page is open
-  if (skipLanding()) {
+  // the sign-in can finish while the front page is open, and a player can sign out on any page
+  if (guard()) {
     route();
     window.scrollTo(0, 0);
   }

@@ -11,7 +11,7 @@ import { REWARD_ENERGY, rewardStatus, type RewardCheck } from './dailyReward';
 import { fishPrice, levelOf, refillCost, repairCost, xpForCatch } from './economy';
 import { totals, type Totals } from './equipment';
 import { pickSpecies, rollSpecial, rollWeight, speciesOdds } from './generate';
-import { achievements, canEnter, grantUnlocks, holdsSpecial, isUnlocked } from './progress';
+import { achievements, canEnter, grantUnlocks, holdsSpecial, isUnlocked, newlyAchieved } from './progress';
 import { addEntry, tournamentScore, weekId } from './tournament';
 import type { CatchRecord, FishInstance, Quality, Rng, Save } from './types';
 
@@ -239,6 +239,12 @@ export interface Landing {
   levelUp: number | null;
   unlocked: number[];
   countedThisWeek: boolean;
+  /** The first fish this player has ever landed: its card says so. */
+  first?: boolean;
+  /** XP this catch brought. */
+  xp?: number;
+  /** Titles of the achievements this catch completed. */
+  achieved?: string[];
 }
 
 /** The fish that was hooked: decided when it bites, so the fight can match it (rarer fish fight harder). */
@@ -333,6 +339,9 @@ export function landFish(s: Save, t: CastTicket, hooked: Hooked, quality: Qualit
     levelUp: levelAfter > levelBefore ? levelAfter : null,
     unlocked: g.gained,
     countedThisWeek: weekList.some((e) => e.at === now && e.score === fish.tournamentScore),
+    first: s.stats.catches === 0,
+    xp: n.xp - s.xp,
+    achieved: newlyAchieved(s, n).map((a) => a.title),
   };
 }
 

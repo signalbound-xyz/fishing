@@ -1,0 +1,123 @@
+/* The palette: four themes that follow the time of day in the scene (:root[data-time]); night is the default. */
+:root {
+  /* night (default): deep navy, aqua accent */
+  --bg: #0c1424;
+  --bg-deep: #070d19;
+  --panel: #111c30;
+  --panel-2: #16233b;
+  --panel-3: #1c2c48;
+  --line: #2f4266;
+  --line-soft: #20304d;
+  --text: #e8eef7;
+  --text-2: #c3cede;
+  --muted: #9fb0c8;
+  --dim: #6f819c;
+  --accent: #4fc3c1;
+  --accent-hi: #7fdcd8;
+  --accent-lo: #2f8f92;
+  /* text on an accent or rarity fill */
+  --ink: #06181f;
+  --pearl: #e2d3a6;
+  --warn: #e0a362;
+  --danger: #d2665a;
+  --danger-hi: #e58a7e;
+  --ok: #86b872;
+  --en: #e0bd5e;
+  --blend: var(--blend);
+  /* rarity */
+  --r0: #93a0b0;
+  --r1: #86b872;
+  --r2: #6fa3d8;
+  --r3: #ab8ad0;
+  --r4: #dbb565;
+  --r5: #e98397;
+  --scrim: #04070d;
+  --shadow: var(--shadow);
+  /* derived tints */
+  --accent-wash: color-mix(in srgb, var(--accent) 10%, var(--panel));
+  --accent-line: color-mix(in srgb, var(--accent) 45%, var(--panel));
+  --danger-line: color-mix(in srgb, var(--danger) 45%, var(--panel));
+  --title-shadow: color-mix(in srgb, var(--accent) 40%, var(--bg-deep));
+  /* pixel double border: outer ring + inner ring */
+  --px-border: 0 0 0 2px var(--bg-deep), inset 0 0 0 2px var(--line);
+  --px-border-accent: 0 0 0 2px var(--bg-deep), inset 0 0 0 2px var(--accent);
+  --font-px: 'Silkscreen', ui-monospace, monospace;
+  --font-body: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  color-scheme: dark;
+}
+/* evening: warm dusk, plum panels */
+:root[data-time='evening'] {
+  --bg: #1b1427;
+  --bg-deep: #120d1c;
+  --panel: #251a34;
+  --panel-2: #2d2040;
+  --panel-3: #38284e;
+  --line: #5a426f;
+  --line-soft: #3d2c52;
+  --text: #f6ebe6;
+  --text-2: #dccbd0;
+  --muted: #bda6b8;
+  --dim: #8c768f;
+  --accent: #5fcfc4;
+  --accent-hi: #8fe3da;
+  --accent-lo: #37958f;
+  --ink: #0a1a1c;
+  --scrim: #0b0612;
+}
+/* morning: warm paper, misty light */
+:root[data-time='morning'] {
+  --bg: #f1e9df;
+  --bg-deep: #dccfc1;
+  --panel: #fffaf3;
+  --panel-2: #f6eee4;
+  --panel-3: #ebdfd1;
+  --line: #bfae9c;
+  --line-soft: #ddd0c2;
+  --text: #2c2a33;
+  --text-2: #45414c;
+  --muted: #6a636b;
+  --dim: #938a8c;
+  --accent: #17767f;
+  --accent-hi: #0f5d66;
+  --accent-lo: #0d525a;
+  --ink: #ffffff;
+  --scrim: #2c2a33;
+}
+/* day: clear light, cool paper */
+:root[data-time='day'] {
+  --bg: #e6eff0;
+  --bg-deep: #cfdfe2;
+  --panel: #fbfdfc;
+  --panel-2: #f0f6f6;
+  --panel-3: #e1ecec;
+  --line: #9cb6bc;
+  --line-soft: #cbdbde;
+  --text: #15303a;
+  --text-2: #2c4a55;
+  --muted: #536f79;
+  --dim: #7f989f;
+  --accent: #0e7c86;
+  --accent-hi: #0a626b;
+  --accent-lo: #09565e;
+  --ink: #ffffff;
+  --scrim: #15303a;
+}
+:root[data-time='morning'],
+:root[data-time='day'] {
+  --pearl: #8a651a;
+  --warn: #a85c0e;
+  --danger: #b83d30;
+  --danger-hi: #9c2f25;
+  --ok: #3b7a30;
+  --en: #dba621;
+  --blend: #1b8548;
+  --r0: #5f6b73;
+  --r1: #3b7a30;
+  --r2: #2c6aa6;
+  --r3: #7a4da4;
+  --r4: #9f730c;
+  --r5: #c03d66;
+  --shadow: rgba(21, 48, 58, 0.2);
+  --title-shadow: color-mix(in srgb, var(--accent) 30%, var(--panel));
+  color-scheme: light;
+}

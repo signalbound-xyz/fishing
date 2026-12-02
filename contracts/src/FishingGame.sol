@@ -225,6 +225,13 @@ contract FishingGame is Ownable {
     ///         (`reelJudge`): a getter here would cost room this contract does not have.
     IReelJudge internal reelJudge;
 
+    /// @dev Casts that put a fish on the pier, one bit per cast: bit `nonce % 256` of word `nonce / 256` of the
+    ///      player, `nonce` being the cast's own number (`Cast.nonce`). Written when the fish is minted and never
+    ///      cleared; a cast that found nothing, a bottle, or a fish that got away leaves its bit unset. It has no
+    ///      getter here, for room: GameLens names it (`landed`), and the season hunt, which counts a hit only
+    ///      for a cast that is marked here, reads the word itself (src/SeasonHunt.sol, `extsload`).
+    mapping(address => mapping(uint256 => uint256)) internal landedCasts;
+
     // ------------------------------------------------------------------ errors & events
 
     error UnknownRod();
@@ -799,6 +806,7 @@ contract FishingGame is Ownable {
             if (dry < type(uint16).max) dryCatches[player][sid] = dry + 1;
         }
         _land(player, p, c.locationId, speciesId, isSpecial, weightBonus, rodCatch, seed);
+        landedCasts[player][c.nonce >> 8] |= 1 << (c.nonce & 255);
     }
 
     /// @dev Whether the fish on the line of cast `c` got away. The fight is the player's, and only while there is

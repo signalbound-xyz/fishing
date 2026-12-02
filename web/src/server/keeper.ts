@@ -82,6 +82,12 @@ export interface HuntChain {
   randomness(a: SeasonAttempt, proof: Hex): Promise<Randomness>;
   /** The contract's own word on an attempt. */
   outcome(a: SeasonAttempt, proof: Hex): Promise<'hit' | 'miss' | 'wait' | 'lost'>;
+  /**
+   * What became of the attempt's own cast, on a hunt that counts a hit only when the cast's fish was landed
+   * (SeasonHunt version 2): still in the water, landed, or lost. Null on a hunt with no such rule, where the draw
+   * alone decides. The keeper never lands a fish for anybody: it only reads this.
+   */
+  landing?(a: SeasonAttempt): Promise<'water' | 'landed' | 'lost' | null>;
   /** Sends `settle` and waits for it. Throws when it was not mined successfully. */
   settle(a: SeasonAttempt, proof: Hex): Promise<void>;
 }
@@ -161,6 +167,10 @@ export interface KeeperReport {
     beaten: number;
     /** Hits whose settle window had closed. */
     late: number;
+    /** Hits whose cast landed no fish: by the hunt's rule they count for nothing, and nothing is sent. */
+    slipped: number;
+    /** Hits whose fish is still on the line: only its player can land it. Looked at again on the next run. */
+    fighting: number;
     /** Attempts this arithmetic calls a hit and the contract does not: a bug to look at, nothing is sent. */
     mismatches: number;
   };
@@ -233,7 +243,7 @@ export async function runKeeper(k: Keeper, opts: RunOptions = {}): Promise<Keepe
     head: Number(head.number),
     dryRun: !!opts.dryRun,
     drain: !!opts.drain,
-    hunt: { seasons: 0, attempts: 0, waiting: 0, hits: 0, settled: 0, beaten: 0, late: 0, mismatches: 0 },
+    hunt: { seasons: 0, attempts: 0, waiting: 0, hits: 0, settled: 0, beaten: 0, late: 0, slipped: 0, fighting: 0, mismatches: 0 },
     casts: { seen: 0, reeled: 0, expired: 0, fighting: 0, left: 0, window: 0 },
     failed: 0,
     skipped: 0,
@@ -356,6 +366,18 @@ async function settleHits(k: Keeper, hunt: HuntChain, head: Head, opts: RunOptio
         report.hunt.mismatches++;
         report.notes.push(`season ${a.season}: attempt ${a.seq} is a hit by the keeper's arithmetic and "${said}" by the contract; nothing was sent`);
         continue;
+      }
+      // a hooked fish is not a caught fish: the contract takes the hit only for a cast whose fish was landed
+      const landing = hunt.landing ? await hunt.landing(a) : null;
+      if (landing === 'lost') {
+        report.hunt.slipped++;
+        remember(k, missKey(hunt.address, a)); // it can never count, on this pass or a later one
+        continue; // the next hit is the earliest that can
+      }
+      if (landing === 'water') {
+        report.hunt.fighting++;
+        report.notes.push(`season ${a.season}: attempt ${a.seq} of ${a.player} hooked the target and its fish is still on the line`);
+        continue; // its player may yet land it and take the catch over; a later landed hit is recorded meanwhile
       }
       if (opts.dryRun) {
         report.notes.push(`season ${a.season}: attempt ${a.seq} of ${a.player} hooked the target and is not recorded (dry run: nothing sent)`);

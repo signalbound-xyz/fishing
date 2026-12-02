@@ -1,5 +1,5 @@
 /** The chain and the drand relays, as the keeper uses them (server/keeper.ts): JSON-RPC through viem, and fetch. */
-import { BaseError, ContractFunctionRevertedError, createPublicClient, createWalletClient, defineChain, http, pad, parseAbi, parseEventLogs, toEventSelector, toFunctionSelector, toHex, zeroAddress, type AbiEvent, type Account } from 'viem';
+import { BaseError, ContractFunctionRevertedError, ContractFunctionZeroDataError, createPublicClient, createWalletClient, defineChain, http, pad, parseAbi, parseEventLogs, toEventSelector, toFunctionSelector, toHex, zeroAddress, type AbiEvent, type Account } from 'viem';
 import { fishingGameAbi, seasonHuntAbi } from '../abi';
 import { isRelease004, reelWindowOf } from '../game/release';
 import type { BeaconFacts, HuntChain, KeeperChain, KeeperSeason, Randomness, SeasonAttempt } from './keeper';
@@ -88,6 +88,18 @@ export function keeperChain(o: KeeperChainOptions): KeeperChain {
 
   function huntChain(address: Address): HuntChain {
     const h = { address, abi: seasonHuntAbi } as const;
+    // Asked once: the first hunt has no VERSION and counts the draw alone; from version 2 on a hit counts only
+    // for a cast whose fish was landed. A read that failed for another reason is asked again.
+    let landingRule: Promise<boolean> | null = null;
+    const hasLandingRule = (): Promise<boolean> =>
+      (landingRule ??= client.readContract({ ...h, functionName: 'VERSION' }).then(
+        (v) => v >= 2n,
+        (e: unknown) => {
+          if (e instanceof BaseError && e.walk((x) => x instanceof ContractFunctionRevertedError || x instanceof ContractFunctionZeroDataError)) return false;
+          landingRule = null;
+          throw e;
+        },
+      ));
     let beaconPromise: Promise<{ address: Address; facts: BeaconFacts }> | null = null;
     const beacon = (): Promise<{ address: Address; facts: BeaconFacts }> => {
       beaconPromise ??= (async () => {
@@ -168,6 +180,11 @@ export function keeperChain(o: KeeperChainOptions): KeeperChain {
           if (name) return 'wait';
           throw e;
         }
+      },
+      async landing(a) {
+        if (!(await hasLandingRule())) return null;
+        const l = await client.readContract({ ...h, functionName: 'landingOf', args: [BigInt(a.season), BigInt(a.seq)] });
+        return l === 1 ? 'landed' : l === 2 ? 'lost' : 'water';
       },
       settle: (a, proof) => send({ ...h, functionName: 'settle', args: args(a, proof) }),
     };

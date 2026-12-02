@@ -15,7 +15,7 @@ interface IPearl {
     function burn(uint256 amount) external;
 }
 
-/// @title Season Hunt: one fish, one prize, the first angler to hook it.
+/// @title Season Hunt: one fish, one prize, the first angler to hook it and land the catch.
 /// @notice A season names a target fish, the waters it can be hooked in, and a BLEND prize that is in this
 ///         contract before the season opens. A seasonal cast is an ordinary cast of the game, made through this
 ///         contract: the game takes the energy, wears the rod and uses the lure exactly as always, and the player
@@ -23,17 +23,25 @@ interface IPearl {
 ///         with a chance that depends on the rod, the lure and the water, from randomness that does not exist
 ///         when the cast is made (src/HuntBeacon.sol).
 ///
+///         A hooked fish is not a caught fish. The draw alone wins nothing: the cast has to end with its fish
+///         on the pier. The game says whether it did (FishingGame, `landedCasts`): it marks a cast when it mints
+///         the cast's fish, which with a judge attached takes the player's own recording of the reel fight,
+///         replayed by the judge (src/ReelJudge.sol). A cast that found nothing, or whose fish got away, or
+///         that was never reeled in, is never marked, and no proof of the draw makes it count. A seasonal cast
+///         is refused while the game has no judge, so a marked attempt is always a fight that was checked.
+///
 ///         Who wins. Attempts are numbered in the order their casts entered the chain. The winner is the
-///         lowest-numbered attempt that hooked the target and was shown to the contract in time. Showing it
-///         (`settle`) can be done by anyone, for anyone, and proves the hit from the attempt's own randomness; who
-///         sends that transaction, and when, changes nothing about which attempt it is. An attempt can be settled
-///         for `settleWindow` seconds after its cast and never later.
+///         lowest-numbered attempt that hooked the target, landed its catch, and was shown to the contract in
+///         time. Showing it (`settle`) can be done by anyone, for anyone: it proves the hit from the attempt's
+///         own randomness and reads the landing from the game. Who sends that transaction, and when, changes
+///         nothing about which attempt it is. An attempt can be settled for `settleWindow` seconds after its
+///         cast and never later.
 ///
 ///         Why that is final. Attempts earlier than a recorded hit were cast no later than it, so their windows
 ///         close no later than its own. Once the window of the recorded hit is over, no earlier attempt can be
 ///         settled any more, and the hit stands for good. No season waits for anybody: an attempt that is never
-///         settled simply runs out. A season with no hit by `end + settleWindow` has expired, and its sponsor
-///         takes the prize back or moves it to a later season.
+///         settled, or never landed, simply runs out. A season with no hit by `end + settleWindow` has expired,
+///         and its sponsor takes the prize back or moves it to a later season.
 ///
 ///         The ticket. A season may ask every wallet for a ticket: a price in PEARL, paid once per season and
 ///         burned on the spot. A wallet's casts are free of charge beyond what the game itself takes, so without
@@ -119,6 +127,23 @@ contract SeasonHunt is Ownable, ReentrancyGuard {
         uint256 attemptsLeft; // of `player`, today
     }
 
+    /// @dev What the game says of an attempt's cast. Water: it is still in the water, its fish can still be
+    ///      landed. Landed: its fish is on the pier. Lost: it is over and nothing was landed (no bite, a fish that
+    ///      got away, a line never reeled in).
+    enum Landing {
+        Water,
+        Landed,
+        Lost
+    }
+
+    /// @notice The rule of this hunt, for clients that also read an earlier one: 2 = a hit counts only for a
+    ///         cast whose fish was landed. The first hunt (no such function) counted the draw alone.
+    uint256 public constant VERSION = 2;
+    /// @dev Where the game keeps which casts landed a fish: `mapping(address => mapping(uint256 => uint256))
+    ///      landedCasts`, a bit per cast number. The game's storage is only ever appended to
+    ///      (contracts/check-layout.sh), and test_the_hunt_reads_the_games_own_mark holds this to the layout.
+    uint256 internal constant LANDED_SLOT = 31;
+
     uint256 public constant CHANCE_UNIT = 1e9;
     /// @notice No attempt, with any tackle, is more likely than this: one in ten.
     uint256 public constant MAX_CHANCE = 1e8;
@@ -137,6 +162,9 @@ contract SeasonHunt is Ownable, ReentrancyGuard {
     Season[] internal _seasons;
     mapping(uint256 => mapping(uint256 => Attempt)) internal _attempts;
     mapping(uint256 => mapping(address => Tally)) internal _tallies;
+    /// @dev The game's own number of each attempt's cast (`FishingGame.Cast.nonce`): what ties the attempt to one
+    ///      cast of its player and to that cast's fight, and to no other.
+    mapping(uint256 => mapping(uint256 => uint64)) internal _castNonce;
     /// @notice BLEND this contract owes: the prizes of funded seasons that are neither paid nor returned.
     uint256 public escrowed;
     /// @notice What a wallet burns, once, to cast in season `id`, in PEARL wei. Zero: the season is free. Set
@@ -164,6 +192,8 @@ contract SeasonHunt is Ownable, ReentrancyGuard {
     error TooLate();
     error RandomnessLost();
     error NoCatch();
+    error NotLanded();
+    error NoReelJudge();
     error NotFinal();
     error NotWinner();
     error NotSponsor();
@@ -314,15 +344,23 @@ contract SeasonHunt is Ownable, ReentrancyGuard {
         game.castFor(msg.sender, water);
         FishingGame.Cast memory c = game.castOf(msg.sender);
         if (r.rods != 0 && (r.rods >> c.rod) & 1 == 0) revert WrongRod();
+        // a cast made while the game checks no fights would be marked as landed without one
+        if (!c.fight) revert NoReelJudge();
 
         seq = s.attempts++;
         _attempts[id][seq] = Attempt(msg.sender, uint40(block.number), uint32(block.timestamp), c.rod, c.lure, water);
+        _castNonce[id][seq] = c.nonce;
         emit SeasonCast(id, msg.sender, seq, water, c.rod, c.lure, _chance(r, c.rod, c.lure, water));
     }
 
-    /// @notice Shows the contract that attempt `seq` hooked the target. Anyone may send it for any attempt; it
-    ///         records the hit when the attempt's randomness says so and no earlier attempt holds the catch,
-    ///         and reverts otherwise. An attempt that did not hook the target needs no transaction at all.
+    /// @notice Shows the contract that attempt `seq` hooked the target and landed its catch. Anyone may send it for
+    ///         any attempt; it records the hit when the attempt's randomness says so, the game has marked the
+    ///         attempt's cast as landed, and no earlier attempt holds the catch; it reverts otherwise. An attempt
+    ///         that did not hook the target needs no transaction at all.
+    /// @dev The landing is read from the game and from nowhere else: nothing the caller brings can stand in for
+    ///      it, and the mark belongs to one cast of one player (its number is kept with the attempt), so a
+    ///      fight won on another cast is of no use here. `NotLanded` while the cast is still in the water is
+    ///      not final: the player lands the fish and the attempt is settled inside its window.
     /// @param proof what the beacon needs to check the attempt's randomness
     function settle(uint256 id, uint64 seq, bytes calldata proof) external {
         Season storage s = _get(id);
@@ -332,12 +370,38 @@ contract SeasonHunt is Ownable, ReentrancyGuard {
         if (block.timestamp > deadline) revert TooLate();
         (bool hit, uint256 seed) = _roll(s.rules, id, seq, a, proof);
         if (!hit) revert NoCatch();
+        if (!_landed(a.player, _castNonce[id][seq])) revert NotLanded();
         (s.hooked, s.winnerSeq, s.seed) = (true, seq, seed);
         emit TargetHooked(id, a.player, seq, deadline);
     }
 
-    /// @notice Whether attempt `seq` hooked the target. Reverts while its randomness does not exist yet, and when
-    ///         it is lost. For clients; `settle` is what counts.
+    /// @dev The game's mark for cast `nonce` of `player`: its fish was landed and minted.
+    function _landed(address player, uint256 nonce) internal view returns (bool) {
+        uint256 slot = uint256(keccak256(abi.encode(nonce >> 8, keccak256(abi.encode(player, LANDED_SLOT)))));
+        return (uint256(game.extsload(slot, 1)[0]) >> (nonce & 255)) & 1 != 0;
+    }
+
+    /// @notice What became of the cast of attempt `seq`: still in the water, landed, or lost. Only a landed one
+    ///         can be settled. For clients and keepers, so that nobody sends a `settle` that cannot stand.
+    function landingOf(uint256 id, uint64 seq) external view returns (Landing) {
+        _get(id);
+        Attempt memory a = _attempt(id, seq);
+        uint64 nonce = _castNonce[id][seq];
+        if (_landed(a.player, nonce)) return Landing.Landed;
+        FishingGame.Cast memory c = game.castOf(a.player);
+        return c.targetBlock != 0 && c.nonce == nonce ? Landing.Water : Landing.Lost;
+    }
+
+    /// @notice The game's number of the cast of attempt `seq` (`FishingGame.Cast.nonce`).
+    function castNonceOf(uint256 id, uint64 seq) external view returns (uint64) {
+        _get(id);
+        _attempt(id, seq);
+        return _castNonce[id][seq];
+    }
+
+    /// @notice Whether attempt `seq` hooked the target: the draw alone, whatever became of the cast's fish
+    ///         (`landingOf`). Reverts while its randomness does not exist yet, and when it is lost. For clients;
+    ///         `settle` is what counts.
     function outcome(uint256 id, uint64 seq, bytes calldata proof) external view returns (bool hit) {
         (hit,) = _roll(_get(id).rules, id, seq, _attempt(id, seq), proof);
     }

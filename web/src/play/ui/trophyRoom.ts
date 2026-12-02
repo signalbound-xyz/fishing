@@ -111,7 +111,7 @@ const ui = {
   shown: TROPHY_PAGE,
 };
 
-/** Part of the Trophies tab's render signature. */
+/** Part of the Collection tab's render signature. */
 export const roomSig = (): unknown => ui;
 
 /** Brings the room into view. */

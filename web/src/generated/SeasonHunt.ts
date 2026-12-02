@@ -59,6 +59,19 @@ export const seasonHuntAbi = [
   },
   {
     "type": "function",
+    "name": "VERSION",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "attemptOf",
     "inputs": [
       {
@@ -212,6 +225,30 @@ export const seasonHuntAbi = [
       }
     ],
     "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "castNonceOf",
+    "inputs": [
+      {
+        "name": "id",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "seq",
+        "type": "uint64",
+        "internalType": "uint64"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint64",
+        "internalType": "uint64"
+      }
+    ],
+    "stateMutability": "view"
   },
   {
     "type": "function",
@@ -571,6 +608,30 @@ export const seasonHuntAbi = [
         "name": "",
         "type": "bool",
         "internalType": "bool"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "landingOf",
+    "inputs": [
+      {
+        "name": "id",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "seq",
+        "type": "uint64",
+        "internalType": "uint64"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint8",
+        "internalType": "enum SeasonHunt.Landing"
       }
     ],
     "stateMutability": "view"
@@ -1637,6 +1698,11 @@ export const seasonHuntAbi = [
   },
   {
     "type": "error",
+    "name": "NoReelJudge",
+    "inputs": []
+  },
+  {
+    "type": "error",
     "name": "NoTicketToBuy",
     "inputs": []
   },
@@ -1648,6 +1714,11 @@ export const seasonHuntAbi = [
   {
     "type": "error",
     "name": "NotFunded",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "NotLanded",
     "inputs": []
   },
   {

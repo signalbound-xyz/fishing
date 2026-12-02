@@ -66,9 +66,18 @@ export interface PendingAttempt {
   /** 'waiting': the randomness is not there yet. 'hit': it hooked the target and is not recorded yet. */
   state: 'waiting' | 'hit';
   proof?: Hex;
+  /**
+   * On a hunt that counts a hit only for a landed fish: the fish of this cast is still on the line. The hit
+   * cannot be recorded until the player has reeled it in, and is lost with the fish.
+   */
+  onTheLine?: boolean;
 }
 
-export type AttemptResult = 'miss' | 'recorded' | 'beaten' | 'lost' | 'late';
+/**
+ * What became of a seasonal cast. 'slipped': it hooked the target, and the fish of the cast was not landed (it got
+ * away in the fight, nothing bit, or the line was never reeled in), so by the hunt's rule it counts for nothing.
+ */
+export type AttemptResult = 'miss' | 'recorded' | 'beaten' | 'lost' | 'late' | 'slipped';
 /** What became of the player's latest seasonal cast, for the line under the Cast button. */
 export interface LastAttempt {
   season: number;
@@ -89,6 +98,12 @@ export const hunts = {
   /** Chain time minus this device's time, in seconds. */
   skew: 0,
   beacon: null as Beacon | null,
+  /**
+   * The rule of the hunt on this network, read from the contract: true when a hit counts only for a cast whose
+   * fish was landed (SeasonHunt version 2 and up), false on the first hunt, where the draw alone decides. Null
+   * until it was read.
+   */
+  landingRule: null as boolean | null,
   /** The player wants their casts to count for the season. */
   armed: false,
   pending: [] as PendingAttempt[],
@@ -177,6 +192,12 @@ function readBeacon(): Promise<void> {
       ]);
       drand = { chainHash: chainHash.slice(2), genesis: Number(genesis), period: Number(period), margin: Number(margin) };
     }
+    // the first hunt has no VERSION: it answers with a revert, and that is an answer
+    const version = await publicClient.readContract({ ...hunt, functionName: 'VERSION' }).then(Number, (e: unknown) => {
+      if (e instanceof BaseError && e.walk((x) => x instanceof ContractFunctionRevertedError || x instanceof ContractFunctionZeroDataError)) return 1;
+      throw e;
+    });
+    hunts.landingRule = version >= 2;
     hunts.beacon = { scheme, unbiasable, drand };
   })().catch((e) => {
     beaconRead = null;
@@ -516,6 +537,12 @@ async function outcomeOf(p: PendingAttempt): Promise<{ kind: 'wait' | 'miss' | '
   }
 }
 
+/** What the game says of the cast of `p`, on a hunt that asks for a landed fish. */
+async function landingOf(p: PendingAttempt): Promise<'water' | 'landed' | 'lost'> {
+  const l = await publicClient.readContract({ ...hunt, functionName: 'landingOf', args: [BigInt(p.season), BigInt(p.seq)] });
+  return l === 1 ? 'landed' : l === 2 ? 'lost' : 'water';
+}
+
 /** Follows one seasonal cast until its result is known, and records a hit. */
 async function watch(p: PendingAttempt): Promise<void> {
   const key = keyOf(p);
@@ -526,16 +553,34 @@ async function watch(p: PendingAttempt): Promise<void> {
     let errors = 0;
     while (hunts.pending.some((x) => keyOf(x) === key)) {
       if (huntNow() > p.deadline) return drop(p, p.state === 'hit' ? 'late' : 'lost');
-      if (p.state === 'hit') return;
+      // a hit that was offered to the player once waits for the button; one whose fish is on the line is followed
+      if (p.state === 'hit' && !p.onTheLine) return;
       try {
-        const out = await outcomeOf(p);
-        if (out.kind === 'miss') return drop(p, 'miss');
-        if (out.kind === 'lost') return drop(p, 'lost');
-        if (out.kind === 'hit') {
-          p.state = 'hit';
-          p.proof = out.proof;
-          remember();
-          changed();
+        if (p.state !== 'hit') {
+          const out = await outcomeOf(p);
+          if (out.kind === 'miss') return drop(p, 'miss');
+          if (out.kind === 'lost') return drop(p, 'lost');
+          if (out.kind === 'hit') {
+            p.state = 'hit';
+            p.proof = out.proof;
+            p.onTheLine = hunts.landingRule === true;
+            remember();
+            changed();
+          }
+        }
+        if (p.state === 'hit') {
+          if (hunts.landingRule) {
+            const landing = await landingOf(p);
+            if (landing === 'lost') return drop(p, 'slipped');
+            if (landing === 'water') {
+              errors = 0;
+              await sleep(2000);
+              continue;
+            }
+            p.onTheLine = false;
+            remember();
+            changed();
+          }
           // straight to the contract: the sooner it is recorded, the sooner nobody can cast past it
           await recordHit(p);
           return;
@@ -572,11 +617,26 @@ async function recordHit(p: PendingAttempt): Promise<boolean> {
       void loadHunts();
       return false;
     }
+    if (hunts.landingRule) {
+      const landing = await landingOf(p);
+      if (landing === 'lost') {
+        drop(p, 'slipped');
+        return false;
+      }
+      if (landing === 'water') {
+        // the fish is still on the line: the watcher takes it from here
+        p.onTheLine = true;
+        remember();
+        changed();
+        void watch(p);
+        return false;
+      }
+    }
   } catch (e) {
     console.warn('[hunt] could not read the season before recording', e);
   }
   toast(`You hooked the ${fish}! Confirm the transaction to record the catch.`, 'ok', 12_000);
-  const receipt = await write(`Record the catch · ${fish}`, 'settle', [BigInt(p.season), BigInt(p.seq), p.proof]);
+  const receipt = await write(`Confirm the catch · ${fish}`, 'settle', [BigInt(p.season), BigInt(p.seq), p.proof]);
   if (!receipt) {
     // refused or failed: the hit stays on the page with a button, until its window closes
     changed();
@@ -626,10 +686,16 @@ export async function recoverAttempts(): Promise<void> {
   }
 }
 
-/** The connected player's casts that hooked the target and are not recorded yet. */
+/** The connected player's casts that hooked the target and are not recorded yet: the ones that can be recorded now. */
 export function myHits(): PendingAttempt[] {
   const me = state.wallet?.address.toLowerCase();
-  return me ? hunts.pending.filter((p) => p.state === 'hit' && p.player.toLowerCase() === me) : [];
+  return me ? hunts.pending.filter((p) => p.state === 'hit' && !p.onTheLine && p.player.toLowerCase() === me) : [];
+}
+
+/** The connected player's casts that hooked the target while the fish of the cast is still on the line. */
+export function myOnTheLine(): PendingAttempt[] {
+  const me = state.wallet?.address.toLowerCase();
+  return me ? hunts.pending.filter((p) => p.state === 'hit' && !!p.onTheLine && p.player.toLowerCase() === me) : [];
 }
 
 /** The connected player's casts whose result is still on its way. */

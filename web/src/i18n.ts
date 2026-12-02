@@ -76,6 +76,8 @@ export const ERRORS: Record<string, string> = {
   TooLate: 'Too late: the time to record this cast is over',
   RandomnessLost: 'The randomness of this cast can no longer be read',
   NoCatch: 'This cast did not hook the season’s fish',
+  NotLanded: 'The fish of this cast has not been landed, so its catch cannot be confirmed',
+  NoReelJudge: 'Seasonal casts are paused: the game cannot check a reel fight right now',
   NotFinal: 'The result is not final yet',
   NotWinner: 'Only the winner can claim this prize',
   NotSponsor: 'Only the sponsor of this season can do this',

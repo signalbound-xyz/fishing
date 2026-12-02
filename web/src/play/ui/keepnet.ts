@@ -145,7 +145,7 @@ function render(rerender: () => void): HTMLElement[] {
       const sp = SPECIES[f.speciesId];
       const can = bulkSellable(f);
       const on = selected.has(f.id);
-      const why = f.isFavorite ? 'In your Trophy Room: protected from selling' : f.isSpecial ? 'Special fish: sold one at a time from the Trophies tab' : '';
+      const why = f.isFavorite ? 'In your Trophy Room: protected from selling' : f.isSpecial ? 'Special fish: sold one at a time in Collection, Special Fish' : '';
       const card = h(
         'div',
         {
@@ -155,7 +155,7 @@ function render(rerender: () => void): HTMLElement[] {
           onclick: () => {
             if (!can) {
               // a tap on a protected fish says why nothing happened
-              toast(f.isFavorite ? 'This fish is in your Trophy Room. Tap ★ Saved to remove it from your favorites, then it can be sold.' : 'Special fish are sold one at a time, from the Trophies tab.', 'info');
+              toast(f.isFavorite ? 'This fish is in your Trophy Room. Tap ★ Saved to remove it from your favorites, then it can be sold.' : 'Special fish are sold one at a time, in Collection under Special Fish.', 'info');
               return;
             }
             if (on) selected.delete(f.id);

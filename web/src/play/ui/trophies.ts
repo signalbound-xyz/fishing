@@ -1,34 +1,25 @@
 /**
- * Trophies: the player's Trophy Room (ui/trophyRoom.ts: every saved fish), then the special collectible fish, what
- * they unlock and the single passive-bonus slot. Saving a special fish hangs it in the room like any other; it
- * changes nothing about its bonus, its unlock or what was discovered.
+ * Special Fish, a section of the Collection (ui/collection.ts): the special collectible fish, what they unlock and
+ * the single passive-bonus slot, and the sealed bottle. Saving a special fish hangs it in the Trophy Room like any
+ * other; it changes nothing about its bonus, its unlock or what was discovered.
  */
 import { BLEND_PRIZE, LOCATIONS, SPECIALS, SPECIES } from '../../game/content';
 import { saleValue } from '../../game/actions';
 import { isUnlocked } from '../../game/progress';
 import { RARITY_CLASS } from '../../i18n';
-import { fmtWeight, h, mount, sigOf } from '../../ui/dom';
-import { panelSkeleton, whilePlayerLoads } from './skeleton';
+import { fmtWeight, h } from '../../ui/dom';
 import { toast } from '../../ui/toast';
 import { fishArt } from '../fishSprite';
 import { CHAIN, ops } from '../ops';
 import { levelOf } from '../../game/economy';
 import { bottleOn, world } from '../chain';
-import { getSave, rev } from '../state';
+import { getSave } from '../state';
 import { ago, pearl, qualityTag, rarityTag } from './fmt';
-import { renderRoom, roomSig } from './trophyRoom';
 
 let confirming: string | null = null;
 
-export function initTrophies(host: HTMLElement): () => void {
-  const rerender = mount(
-    host,
-    () => sigOf(rev(), confirming, roomSig(), world.bottle?.left, world.bottle?.today, world.bottle?.chancePpm),
-    () => render(rerender),
-    whilePlayerLoads(() => panelSkeleton('Loading your trophies', { boxes: 3, height: 96 })),
-  );
-  return rerender;
-}
+/** Part of the Collection's render signature: what this section draws from besides the save. */
+export const specialsSig = (): unknown => [confirming, world.bottle?.left, world.bottle?.today, world.bottle?.chancePpm];
 
 type Bottle = { amount: number; minLevel: number; maxWins: number; dailyMax: number; today: number; left: number | null };
 
@@ -41,13 +32,12 @@ function bottleStatus(wins: number, level: number, b: Bottle): string {
   return 'it can bite on any cast';
 }
 
-function render(rerender: () => void): HTMLElement[] {
+export function renderSpecials(rerender: () => void): HTMLElement[] {
   const s = getSave();
   // on the contracts the numbers are the contract's; the local game has no pool and no daily limit
   const bottle: Bottle = CHAIN && world.bottle ? world.bottle : { amount: BLEND_PRIZE.amount, minLevel: BLEND_PRIZE.minLevel, maxWins: BLEND_PRIZE.maxWins, dailyMax: 0, today: 0, left: null };
   const out: HTMLElement[] = [
-    ...renderRoom(rerender),
-    h('div', { class: 'dex-head special-head' }, h('h3', { text: 'Special Fish' })),
+    h('div', { class: 'dex-head' }, h('h3', { text: 'Special Fish' })),
     h(
       'p',
       { class: 'muted small' },

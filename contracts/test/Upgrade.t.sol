@@ -724,7 +724,11 @@ contract UpgradeFromReleaseTest is TournamentsBase {
         vm.expectRevert();
         game.landFor(bob, FishNFT.Fish(9, 50_000, 0, 4, uint40(vm.getBlockTimestamp()), bob));
 
+        // the hunt counts a hit only for a fish that was fought for and landed, so it takes casts only while the
+        // game has a judge; the judge is attached once the casts of the released world are out of the water
+        _stillTheWater();
         vm.startPrank(owner);
+        game.setReelJudge(reelJudge);
         SeasonHunt hunt = new SeasonHunt(game, fish, IERC20(address(blend)), new BlockhashBeacon(), owner);
         game.setSeasonHunt(address(hunt));
         SeasonHunt.Rules memory r;
@@ -758,11 +762,6 @@ contract UpgradeFromReleaseTest is TournamentsBase {
         uint64 seq = hunt.cast(id, 5);
         uint256 target = vm.getBlockNumber() + 2;
         vm.roll(target + 1);
-        for (uint256 i;; i++) {
-            vm.setBlockhash(target, keccak256(abi.encode("hunt", i)));
-            if (hunt.outcome(id, seq, "")) break;
-        }
-        hunt.settle(id, seq, "");
 
         FishingGame.Player memory after_ = game.playerOf(bob);
         assertEq(after_.casts, before.casts + 1);
@@ -773,9 +772,20 @@ contract UpgradeFromReleaseTest is TournamentsBase {
         assertEq(_fishState(), world, "fish");
         assertEq(_cupState(), cups, "tournaments");
 
-        // the ordinary catch of that cast is landed by the game as always
-        vm.prank(bob);
-        game.reel("");
+        // a hash of the randomness block under which the attempt hooks the target and the cast holds a fish; the
+        // draw alone is refused, and the hit is recorded once bob has fought the fish and landed it
+        uint256 fishBefore = fish.balanceOf(bob);
+        for (uint256 i;; i++) {
+            vm.setBlockhash(target, keccak256(abi.encode("hunt", i)));
+            if (!hunt.outcome(id, seq, "")) continue;
+            uint256 snap = vm.snapshotState();
+            _reelIn(bob);
+            if (fish.balanceOf(bob) > fishBefore) break;
+            vm.revertToState(snap);
+        }
+        hunt.settle(id, seq, "");
+        assertTrue(lens.landed(bob, hunt.castNonceOf(id, seq)));
+        assertFalse(lens.landed(bob, hunt.castNonceOf(id, seq) - 1), "a cast settled before this release reads as landed");
 
         bytes32[5] memory now_ = [_still(alice), _still(carol), _still(dave), _still(erin), _still(frank)];
         for (uint256 i; i < 5; i++) assertEq(now_[i], others[i], "another player changed with the cast");
@@ -795,6 +805,16 @@ contract UpgradeFromReleaseTest is TournamentsBase {
         now_ = [_still(alice), _still(carol), _still(dave), _still(erin), _still(frank)];
         for (uint256 i; i < 5; i++) assertEq(now_[i], others[i], "another player changed with the prize");
         assertGt(_catch(bob, 5, 9_200), 0, "bob still fishes Golden Lake");
+    }
+
+    /// @dev The cast the released world left in the water (erin's) is closed, by a stranger, as the rule of its
+    ///      own time allows: the rules of a catch change only over still water.
+    function _stillTheWater() internal {
+        uint64 target = _castOf(erin).targetBlock;
+        if (target == 0) return;
+        if (vm.getBlockNumber() <= target) vm.roll(target + 1);
+        vm.prank(frank);
+        game.reelFor(erin);
     }
 
     /// @dev A player as the game holds them, without the clock and the block number a lens view carries.

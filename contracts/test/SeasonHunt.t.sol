@@ -11,6 +11,7 @@ import {Evmnet} from "./DrandBeacon.t.sol";
 import {FishingGame} from "../src/FishingGame.sol";
 import {FishNFT} from "../src/FishNFT.sol";
 import {SeasonHunt} from "../src/SeasonHunt.sol";
+import {IReelJudge} from "../src/ReelJudge.sol";
 import {IHuntBeacon, BlockhashBeacon} from "../src/HuntBeacon.sol";
 import {DrandBeacon} from "../src/DrandBeacon.sol";
 import {SeasonHuntScript} from "../script/SeasonHunt.s.sol";
@@ -28,6 +29,9 @@ abstract contract HuntBase is TournamentsBase {
     /// @dev 3.3% for the starter rod with no lure at the pond: high, so that a test finds a hit quickly.
     uint32 internal constant BASE = 33_000_000;
     uint16 internal constant TAIMEN = 9;
+    /// @dev Whether `_decide` also lands the fish of an attempt it makes a hit, as a player who fights well does.
+    ///      A test of what happens to a hit whose fish is not landed switches it off and reels in itself.
+    bool internal landHits = true;
 
     function setUp() public virtual override {
         super.setUp();
@@ -109,19 +113,57 @@ abstract contract HuntBase is TournamentsBase {
         return seed % 1e9 < hunt.chance(id, a.rod, a.lure, a.water);
     }
 
+    /// @dev Whether the game's cast of `who`, still in the water, finds a fish when `entropy` is the hash of its
+    ///      randomness block: the game's own arithmetic (FishingGame._reel). The test world has no bottles.
+    function _bites(address who, bytes32 entropy) internal view returns (bool) {
+        FishingGame.Cast memory c = game.castOf(who);
+        uint256 seed = uint256(keccak256(abi.encode(entropy, who, c.nonce, address(game))));
+        (, uint256 biteBps,,,) = game.loadout(c.rod, c.lure, c.special, c.locationId);
+        return seed % 10_000 < biteBps;
+    }
+
+    /// @dev `who` lands the fish of the cast they have in the water: its randomness block gets a hash under which
+    ///      a fish bites, and the fight is played. For a hunt whose own randomness is not a block hash.
+    function _landCast(address who) internal {
+        uint256 target = game.castOf(who).targetBlock;
+        if (vm.getBlockNumber() <= target) vm.roll(target + 1);
+        for (uint256 i;; i++) {
+            bytes32 entropy = keccak256(abi.encode("a bite", who, i));
+            if (!_bites(who, entropy)) continue;
+            vm.setBlockhash(target, entropy);
+            break;
+        }
+        _reelIn(who);
+    }
+
+    /// @dev The cast of attempt `seq` is still in the water.
+    function _inWater(uint256 id, uint64 seq) internal view returns (bool) {
+        return hunt.landingOf(id, seq) == SeasonHunt.Landing.Water;
+    }
+
     /// @dev Decides attempts that share a randomness block: finds a hash for it under which each attempt in
-    ///      `seqs` hooks the target or not, as `want` says, and makes it the hash of that block.
+    ///      `seqs` hooks the target or not, as `want` says, and makes it the hash of that block. The block is the
+    ///      game's randomness block as well (two blocks after the cast, both), so the same hash says what the
+    ///      ordinary cast finds: for an attempt that is to hook the target it is one under which a fish bites,
+    ///      and with `landHits` that fish is reeled in, as it has to be for the hit to count.
     function _decide(uint256 id, uint64[] memory seqs, bool[] memory want) internal {
         uint256 target = beacon.targetBlock(hunt.attemptOf(id, seqs[0]).blockNumber);
         if (vm.getBlockNumber() <= target) _mine(target + 1 - vm.getBlockNumber());
         for (uint256 i;; i++) {
             bytes32 entropy = keccak256(abi.encode("entropy", id, seqs[0], i));
             bool ok = true;
-            for (uint256 k; k < seqs.length && ok; k++) ok = _hits(id, seqs[k], entropy) == want[k];
+            for (uint256 k; k < seqs.length && ok; k++) {
+                ok = _hits(id, seqs[k], entropy) == want[k];
+                if (ok && want[k] && _inWater(id, seqs[k])) ok = _bites(hunt.attemptOf(id, seqs[k]).player, entropy);
+            }
             if (ok) {
                 vm.setBlockhash(target, entropy);
-                return;
+                break;
             }
+        }
+        if (!landHits) return;
+        for (uint256 k; k < seqs.length; k++) {
+            if (want[k] && _inWater(id, seqs[k])) _reelIn(hunt.attemptOf(id, seqs[k]).player);
         }
     }
 
@@ -751,34 +793,285 @@ contract SeasonHuntTest is HuntBase {
         assertEq(hunt.cast(id, 0), 1);
     }
 
-    /// @dev WHAT THE DEPLOYED HUNT DOES, NOT WHAT IS WANTED. The target is a draw of its own: an attempt that
-    ///      hooked it wins the season whether or not the fish of that same cast was landed, and no fight is asked
-    ///      for the target itself. Making the trophy and the prize depend on a fight needs a new hunt contract
-    ///      (SEASON_HUNT.md, "The reel fight and the hunt"); when that is built this test turns around.
-    function test_today_a_hit_stands_although_the_casts_own_fish_got_away() public {
+    // ------------------------------------------------------------------ a hooked fish is not a caught fish
+
+    /// @dev The rule: the draw alone wins nothing. Alice hooks the target and loses the fight for the fish of that
+    ///      cast: no fish, no progress, and no proof of the draw makes the attempt count, for her or for anyone
+    ///      who sends it. The season goes on, and when nobody lands the target its prize is the sponsor's again.
+    function test_a_hit_whose_fish_got_away_wins_nothing() public {
+        uint256 id = _open();
+        vm.prank(alice);
+        uint64 seq = hunt.cast(id, 0);
+        _fishOnAndTarget(id, seq, alice, true);
+        assertTrue(hunt.outcome(id, seq, ""), "the draw came up");
+        assertEq(uint8(hunt.landingOf(id, seq)), uint8(SeasonHunt.Landing.Water));
+
+        uint256 xp = game.playerOf(alice).xp;
+        uint16 onTheLine = uint16(_speciesOnTheLine(alice));
+        vm.expectEmit(true, false, false, true, address(game));
+        emit FishingGame.Escaped(alice, 0, onTheLine);
+        vm.prank(alice);
+        game.reel(""); // an empty recording lands nothing
+        assertEq(fish.balanceOf(alice), 0);
+        assertEq(game.playerOf(alice).xp, xp);
+        assertEq(uint8(hunt.landingOf(id, seq)), uint8(SeasonHunt.Landing.Lost));
+
+        vm.prank(bob);
+        vm.expectRevert(SeasonHunt.NotLanded.selector);
+        hunt.settle(id, seq, "");
+        vm.prank(alice);
+        vm.expectRevert(SeasonHunt.NotLanded.selector);
+        hunt.settle(id, seq, "");
+        assertFalse(hunt.season(id).hooked);
+        assertEq(uint8(hunt.status(id)), uint8(SeasonHunt.Status.Active), "the season is still open to everyone");
+
+        // nothing she does later brings it back: a fish landed on another cast is that cast's
+        _catch(alice, 0, 77);
+        assertGt(fish.balanceOf(alice), 0);
+        vm.expectRevert(SeasonHunt.NotLanded.selector);
+        hunt.settle(id, seq, "");
+
+        // no prize and no trophy for her; unwon, the season expires and the prize goes back
+        vm.warp(hunt.season(id).rules.end + WINDOW + 1);
+        vm.prank(alice);
+        vm.expectRevert(SeasonHunt.NothingToClaim.selector);
+        hunt.claim(id);
+        vm.expectRevert(SeasonHunt.NotFinal.selector);
+        hunt.mintTrophy(id);
+        assertEq(uint8(hunt.status(id)), uint8(SeasonHunt.Status.Expired));
+        vm.prank(sponsor);
+        assertEq(hunt.reclaim(id), HUNT_PRIZE);
+        assertEq(blend.balanceOf(alice), 0);
+    }
+
+    /// @dev The species the game will ask `who` to fight for, read from the game the way `_landWith` reads it.
+    function _speciesOnTheLine(address who) internal returns (uint256 speciesId) {
+        uint256 snap = vm.snapshotState();
+        vm.recordLogs();
+        vm.prank(who);
+        game.reel("");
+        Vm.Log[] memory logs = vm.getRecordedLogs();
+        for (uint256 i; i < logs.length; i++) {
+            if (logs[i].topics[0] == FishingGame.Escaped.selector) (, speciesId) = abi.decode(logs[i].data, (uint8, uint16));
+        }
+        vm.revertToState(snap);
+    }
+
+    /// @dev The same hit with the fish landed: refused while the fish is still on the line, recorded once it is on
+    ///      the pier, by anyone.
+    function test_a_hit_counts_once_its_fish_is_landed() public {
         uint256 id = _open();
         vm.prank(alice);
         uint64 seq = hunt.cast(id, 0);
         _fishOnAndTarget(id, seq, alice, true);
 
-        // alice loses the fight for the ordinary fish of that cast: no fish, no progress
-        uint256 xp = game.playerOf(alice).xp;
-        vm.prank(alice);
-        game.reel("");
-        assertEq(fish.balanceOf(alice), 0);
-        assertEq(game.playerOf(alice).xp, xp);
+        vm.expectRevert(SeasonHunt.NotLanded.selector);
+        hunt.settle(id, seq, "");
+        assertFalse(hunt.season(id).hooked, "a fish still on the line took the season");
 
-        // the hit is recorded all the same, by anyone, and the season is hers
+        _reelIn(alice);
+        assertEq(fish.balanceOf(alice), 1);
+        assertEq(uint8(hunt.landingOf(id, seq)), uint8(SeasonHunt.Landing.Landed));
         vm.prank(bob);
         hunt.settle(id, seq, "");
         assertEq(hunt.season(id).winnerSeq, seq);
+
         _pastWindow();
         vm.prank(alice);
         assertEq(hunt.claim(id), HUNT_PRIZE);
-        assertEq(blend.balanceOf(alice), HUNT_PRIZE);
-        assertEq(fish.balanceOf(alice), 1, "the trophy comes with the prize");
-        (, FishNFT.Fish[] memory list) = fish.fishOf(alice);
-        assertEq(list[0].speciesId, TAIMEN);
+        assertEq(fish.balanceOf(alice), 2, "the catch of the cast, and the trophy");
+    }
+
+    /// @dev A cast that finds nothing lands nothing, whatever the draw says.
+    function test_a_hit_on_a_cast_with_no_bite_wins_nothing() public {
+        uint256 id = _open();
+        vm.prank(alice);
+        uint64 seq = hunt.cast(id, 0);
+        uint256 target = beacon.targetBlock(hunt.attemptOf(id, seq).blockNumber);
+        _mine(target + 1 - vm.getBlockNumber());
+        for (uint256 i;; i++) {
+            bytes32 entropy = keccak256(abi.encode("no bite", i));
+            if (!_hits(id, seq, entropy) || _bites(alice, entropy)) continue;
+            vm.setBlockhash(target, entropy);
+            break;
+        }
+        assertTrue(hunt.outcome(id, seq, ""));
+        vm.expectEmit(true, false, false, true, address(game));
+        emit FishingGame.Missed(alice, 0);
+        vm.prank(alice);
+        game.reel("");
+        assertEq(uint8(hunt.landingOf(id, seq)), uint8(SeasonHunt.Landing.Lost));
+        vm.expectRevert(SeasonHunt.NotLanded.selector);
+        hunt.settle(id, seq, "");
+    }
+
+    /// @dev A line that is never reeled in: after the time for the fight anyone closes the cast, the fish is gone
+    ///      and the attempt with it. Nothing waits for the player.
+    function test_an_abandoned_cast_wins_nothing() public {
+        uint256 id = _open();
+        vm.prank(alice);
+        uint64 seq = hunt.cast(id, 0);
+        _fishOnAndTarget(id, seq, alice, true);
+        vm.roll(game.castOf(alice).targetBlock + lens.fightBlocks() + 1);
+        assertEq(uint8(hunt.landingOf(id, seq)), uint8(SeasonHunt.Landing.Water), "nobody closed it yet");
+        vm.prank(carol);
+        game.reelFor(alice);
+        assertEq(uint8(hunt.landingOf(id, seq)), uint8(SeasonHunt.Landing.Lost));
+        // the block-hash beacon has lost the attempt's randomness by now as well; either way it cannot count
+        vm.expectRevert();
+        hunt.settle(id, seq, "");
+        assertFalse(hunt.season(id).hooked);
+    }
+
+    /// @dev The winner is the earliest attempt that hooked the target AND landed its catch. Alice hooks it first
+    ///      and loses her fish; bob hooks it second and lands his: the season is bob's, and alice's earlier
+    ///      number is worth nothing.
+    function test_an_earlier_hit_that_lost_its_fish_does_not_beat_a_later_landed_one() public {
+        uint256 id = _open();
+        landHits = false;
+        uint64 a = _cast(id, alice, 0);
+        vm.prank(bob);
+        uint64 b = hunt.cast(id, 0); // the same block: one hash decides both
+        _decide(id, a, true, b, true);
+        vm.prank(alice);
+        game.reel("");
+        _reelIn(bob);
+        assertEq(uint8(hunt.landingOf(id, a)), uint8(SeasonHunt.Landing.Lost));
+        assertEq(uint8(hunt.landingOf(id, b)), uint8(SeasonHunt.Landing.Landed));
+
+        vm.expectRevert(SeasonHunt.NotLanded.selector);
+        hunt.settle(id, a, "");
+        hunt.settle(id, b, "");
+        assertEq(hunt.season(id).winnerSeq, b);
+        vm.expectRevert(SeasonHunt.NotLanded.selector);
+        hunt.settle(id, a, "");
+
+        _pastWindow();
+        vm.prank(alice);
+        vm.expectRevert(SeasonHunt.NotWinner.selector);
+        hunt.claim(id);
+        vm.prank(bob);
+        assertEq(hunt.claim(id), HUNT_PRIZE);
+    }
+
+    /// @dev An earlier attempt whose player is still fighting is not shut out by a later one that is recorded
+    ///      first: inside its own window it lands the fish and takes the catch over.
+    function test_an_earlier_hit_still_on_the_line_takes_over_once_it_is_landed() public {
+        uint256 id = _open();
+        landHits = false;
+        uint64 a = _cast(id, alice, 0);
+        vm.prank(bob);
+        uint64 b = hunt.cast(id, 0);
+        _decide(id, a, true, b, true);
+
+        _reelIn(bob);
+        hunt.settle(id, b, "");
+        assertEq(hunt.season(id).winnerSeq, b);
+        (bool over,) = hunt.result(id);
+        assertFalse(over, "final while an earlier attempt can still be landed");
+
+        _mine(30); // alice takes her time, inside the fight's time and her window
+        _reelIn(alice);
+        vm.expectEmit(true, true, false, false, address(hunt));
+        emit SeasonHunt.TargetHooked(id, alice, a, 0);
+        hunt.settle(id, a, "");
+        assertEq(hunt.season(id).winnerSeq, a);
+
+        _pastWindow();
+        vm.prank(bob);
+        vm.expectRevert(SeasonHunt.NotWinner.selector);
+        hunt.claim(id);
+        vm.prank(alice);
+        assertEq(hunt.claim(id), HUNT_PRIZE);
+    }
+
+    /// @dev The mark is one cast's. Alice's attempt lost its fish; the next cast she makes, an ordinary one made
+    ///      straight in the game, is landed. Neither that fight nor any other makes the lost attempt count, and
+    ///      a second attempt of hers is judged by its own cast alone.
+    function test_a_fight_won_on_another_cast_does_not_count() public {
+        uint256 id = _open();
+        landHits = false;
+        uint64 first = _cast(id, alice, 0);
+        _decide(id, first, true);
+        vm.prank(alice);
+        game.reel("");
+        uint64 lostNonce = hunt.castNonceOf(id, first);
+        assertFalse(lens.landed(alice, lostNonce));
+
+        _catch(alice, 0, 5);
+        assertTrue(lens.landed(alice, game.playerOf(alice).casts - 1), "the ordinary cast is marked, as every landed cast is");
+        assertFalse(lens.landed(alice, lostNonce));
+        vm.expectRevert(SeasonHunt.NotLanded.selector);
+        hunt.settle(id, first, "");
+
+        uint64 second = _cast(id, alice, 0);
+        assertEq(hunt.castNonceOf(id, second), game.castOf(alice).nonce);
+        assertGt(hunt.castNonceOf(id, second), lostNonce);
+        _decide(id, second, false);
+        _reelIn(alice);
+        vm.expectRevert(SeasonHunt.NoCatch.selector);
+        hunt.settle(id, second, ""); // landed or not, the draw has to come up as well
+    }
+
+    /// @dev The hunt reads the landing from the game's storage (FishingGame.landedCasts, slot 31), as the lens
+    ///      does. The word it reads is the one the game wrote.
+    function test_the_hunt_reads_the_games_own_mark() public {
+        uint256 id = _open();
+        landHits = false;
+        uint64 seq = _cast(id, alice, 0);
+        _decide(id, seq, true);
+        uint256 nonce = hunt.castNonceOf(id, seq);
+        bytes32 slot = keccak256(abi.encode(nonce >> 8, keccak256(abi.encode(alice, uint256(31)))));
+        assertEq(uint256(vm.load(address(game), slot)), 0);
+        assertFalse(lens.landed(alice, nonce));
+
+        _reelIn(alice);
+        assertEq(uint256(vm.load(address(game), slot)), 1 << (nonce & 255), "the game marks the cast at slot 31");
+        assertTrue(lens.landed(alice, nonce));
+        assertEq(uint8(hunt.landingOf(id, seq)), uint8(SeasonHunt.Landing.Landed));
+    }
+
+    /// @dev While the game checks no fights a cast would be marked as landed without one. The hunt takes no cast
+    ///      then: nothing is charged and no attempt is numbered.
+    function test_no_seasonal_cast_while_the_game_has_no_judge() public {
+        uint256 id = _open();
+        vm.prank(owner);
+        game.setReelJudge(IReelJudge(address(0)));
+        uint256 energy = game.currentEnergy(alice);
+        vm.prank(alice);
+        vm.expectRevert(SeasonHunt.NoReelJudge.selector);
+        hunt.cast(id, 0);
+        assertEq(game.currentEnergy(alice), energy);
+        assertEq(hunt.season(id).attempts, 0);
+
+        vm.prank(owner);
+        game.setReelJudge(reelJudge);
+        vm.prank(alice);
+        assertEq(hunt.cast(id, 0), 0);
+    }
+
+    /// @dev There is no way around `settle`: the prize and the trophy are behind the recorded hit, and a hit is
+    ///      recorded there only.
+    function test_no_call_reaches_the_prize_without_a_landed_hit() public {
+        uint256 id = _open();
+        landHits = false;
+        uint64 seq = _cast(id, alice, 0);
+        _decide(id, seq, true);
+        vm.prank(alice);
+        game.reel("");
+
+        vm.startPrank(alice);
+        vm.expectRevert(SeasonHunt.NotFinal.selector);
+        hunt.claim(id);
+        vm.expectRevert(SeasonHunt.NotFinal.selector);
+        hunt.mintTrophy(id);
+        vm.expectRevert(SeasonHunt.NotFinal.selector);
+        hunt.finalize(id);
+        vm.expectRevert(abi.encodeWithSelector(Ownable.OwnableUnauthorizedAccount.selector, alice));
+        game.landFor(alice, FishNFT.Fish(TAIMEN, 50_000, 0, 4, uint40(_now()), alice));
+        vm.stopPrank();
+        assertEq(hunt.escrowed(), HUNT_PRIZE);
+        assertEq(blend.balanceOf(address(hunt)), HUNT_PRIZE);
     }
 
     // ------------------------------------------------------------------ hooking the target
@@ -1083,6 +1376,7 @@ contract SeasonHuntTest is HuntBase {
     function test_the_prize_is_paid_once() public {
         uint256 id = _open();
         _hook(id, alice);
+        uint256 had = fish.balanceOf(alice); // the catch of the winning cast
         _pastWindow();
         vm.prank(alice);
         hunt.claim(id);
@@ -1092,7 +1386,7 @@ contract SeasonHuntTest is HuntBase {
         vm.expectRevert(SeasonHunt.AlreadyClaimed.selector);
         hunt.mintTrophy(id);
         assertEq(blend.balanceOf(alice), HUNT_PRIZE);
-        assertEq(fish.balanceOf(alice), 1);
+        assertEq(fish.balanceOf(alice), had + 1);
     }
 
     function test_nobody_but_the_winner_claims() public {
@@ -1162,17 +1456,18 @@ contract SeasonHuntTest is HuntBase {
     function test_the_trophy_can_be_minted_by_anyone_once_the_result_stands() public {
         uint256 id = _open();
         _hook(id, alice);
+        uint256 had = fish.balanceOf(alice); // the catch of the winning cast
         vm.expectRevert(SeasonHunt.NotFinal.selector);
         hunt.mintTrophy(id);
         _pastWindow();
         vm.prank(dave);
         hunt.mintTrophy(id);
-        assertEq(fish.balanceOf(alice), 1, "to the winner, whoever sends it");
+        assertEq(fish.balanceOf(alice), had + 1, "to the winner, whoever sends it");
         assertEq(fish.balanceOf(dave), 0);
         // the claim then pays the prize and mints nothing more
         vm.prank(alice);
         hunt.claim(id);
-        assertEq(fish.balanceOf(alice), 1);
+        assertEq(fish.balanceOf(alice), had + 1);
         assertEq(blend.balanceOf(alice), HUNT_PRIZE);
     }
 
@@ -1181,6 +1476,7 @@ contract SeasonHuntTest is HuntBase {
     function test_the_prize_is_paid_even_when_the_game_refuses_the_trophy() public {
         uint256 id = _open();
         _hook(id, alice);
+        uint256 had = fish.balanceOf(alice); // the catch of the winning cast
         _pastWindow();
         vm.prank(owner);
         game.setSeasonHunt(address(0));
@@ -1189,12 +1485,12 @@ contract SeasonHuntTest is HuntBase {
         hunt.claim(id);
         assertEq(blend.balanceOf(alice), HUNT_PRIZE);
         assertEq(hunt.season(id).trophyId, 0);
-        assertEq(fish.balanceOf(alice), 0);
+        assertEq(fish.balanceOf(alice), had);
 
         vm.prank(owner);
         game.setSeasonHunt(address(hunt));
         hunt.mintTrophy(id);
-        assertEq(fish.balanceOf(alice), 1);
+        assertEq(fish.balanceOf(alice), had + 1);
     }
 
     function test_the_trophy_carries_the_bonuses_of_the_winning_tackle() public {
@@ -1800,6 +2096,10 @@ contract SeasonHuntDrandTest is HuntBase {
 
         vm.warp(castAt + MARGIN + 5);
         assertTrue(h.outcome(id, seq, SIGNATURE));
+        // the round says yes; the fish of the cast is still on the line
+        vm.expectRevert(SeasonHunt.NotLanded.selector);
+        h.settle(id, seq, SIGNATURE);
+        _landCast(lucky);
         vm.prank(dave);
         h.settle(id, seq, SIGNATURE);
         assertEq(h.season(id).winnerSeq, seq);
@@ -1807,7 +2107,7 @@ contract SeasonHuntDrandTest is HuntBase {
         vm.warp(castAt + 1 hours + 1);
         vm.prank(lucky);
         assertEq(h.claim(id), HUNT_PRIZE);
-        assertEq(fish.balanceOf(lucky), 1);
+        assertEq(fish.balanceOf(lucky), 2, "the catch of the cast, and the trophy");
     }
 
     function test_a_real_round_can_also_say_no() public {
@@ -1827,6 +2127,7 @@ contract SeasonHuntDrandTest is HuntBase {
         address lucky = _player(true, id);
         vm.prank(lucky);
         uint64 seq = h.cast(id, 0);
+        _landCast(lucky); // the fish is landed in its own time; the proof of the draw can come much later
         vm.roll(vm.getBlockNumber() + 3_000);
         vm.warp(castAt + 59 minutes);
         h.settle(id, seq, SIGNATURE);

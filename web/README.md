@@ -70,16 +70,40 @@ buy tackle → rarer fish, new waters.
   level 12 (`purchase` on the location in `game/content.ts`, `buyLocation` in `game/actions.ts`). The level alone
   opens nothing, the special fish still opens its water for free at any level, and buying grants neither the fish
   nor its bonus. The contracts have no such purchase yet, so on the contracts the offer is not shown.
-- **Weekly cup**: the ten best catches of the week. Weeks roll over Thursday 00:00 UTC, the same as the
-  contract's `currentWeek()`. Opponents are generated and labelled DEMO; no rank rewards are paid.
+- **The week's log**: the ten best catches of the week, under Stats ("Weekly fishing log"). Weeks roll over
+  Thursday 00:00 UTC, the same as the contract's `currentWeek()`. It is community statistics and history, not a
+  competition: nothing is won and no table of prizes is shown. In the local game the other anglers are generated
+  and labelled DEMO.
+- **Three tabs beside the water**: Keepnet, Daily, Collection. The Collection has four sections behind one row of
+  chips: Species (the encyclopedia, a folding block per water, with its mastery), Trophy Room, Special Fish and
+  Achievements. Nothing was removed when the Trophies and Ranks tabs went: the room and the special fish are
+  sections of the Collection, the achievements are its fourth section, and the week's log is on the Stats page.
+  Other parts of the page still ask for a place by name (`fishing:open-tab` with `inv`, `daily`, `dex`, `trophy`,
+  `special`, `achievements` or `ranks`), and the old names lead to where their content lives now
+  (`play/app.ts`).
+- **First-time hints** (`play/coach.ts`): one short line at the moment it is useful. Beside the controls, one at
+  a time: choose a water, check the rod and lure, cast. Over the water: press Hook! when the float dips. In the
+  reel panel, in place of its rule: hold to reel, keep the needle in the green, too much tension or a slack line
+  loses the fish. Each goes away with "Got it", when what it explains has been done, or after a couple of
+  showings; "Skip tips" switches all of them off; an angler with three fish landed sees none, on any device,
+  because that is read from the game's own count. What is remembered is a convenience of this browser and is
+  not progress. **The first fish** gets its own card: the art, species, rarity, weight and quality, the new
+  species, the XP it brought and any achievement it completed, with Continue fishing as the main button.
+- **Not built: a demo without a wallet.** On the contracts a visitor signs in before anything else, so the first
+  cast is after the sign-in. A try-before-you-sign-in cast would have to be the local game (a save in the
+  browser, no chain) offered from the landing page, clearly labelled as practice, with nothing carried over: no
+  fish, XP or PEARL from it can exist on the chain, and it must not look as if it could. The local rules, the
+  scene and the minigame are all there (`VITE_GAME_MODE=local` runs them today); what is missing is running both
+  modes in one page (the mode is chosen at build time, `CHAIN` in `play/ops.ts`) and the hand-over at sign-in.
+  Deferred until that is designed.
 - **Saved fish and the Trophy Room**: one action, the star on a fish (☆ Save / ★ Saved), on a keepnet card and on
   the card of a fresh catch. A saved fish is kept out of every sale until the star is removed, and every saved fish
-  hangs in **My Trophy Room** at the top of the Trophies tab: no slots, no limit, no second list. The room is a
+  hangs in **My Trophy Room**, a section of the Collection tab: no slots, no limit, no second list. The room is a
   view of the keepnet (`trophyFish`, `pageOf` in `game/favorites.ts`): sorted (newest, rarest, heaviest, most
   valuable), filtered by rarity and location, and drawn twelve at a time with Load more, so a large room is never in
   the page whole. Each frame has one button, ★ Remove from favorites; the fish stays in the keepnet. The star means
   saved; a personal record wears a medal. Special fish can be saved like any other, which changes nothing about
-  their bonus or unlock; their own section follows the room. The rules are in `game/actions.ts` (`toggleFavorite`,
+  their bonus or unlock; they have their own section of the Collection, Special Fish. The rules are in `game/actions.ts` (`toggleFavorite`,
   `sellFish`). In the local game the star lives in the save. On the contracts it is a preference of this browser,
   per chain, fish collection and account (`play/prefs.ts`): it guards the game's own Sell buttons and nothing else.
   The fish is an NFT, the contracts know nothing of the star, and it does not stop a transfer or a trade outside the
@@ -177,7 +201,7 @@ deployed on this network.
   in that state (`src/game/fixtures/weekDemo.ts`). It reads and sends nothing and is not in the production build.
 - **Tournaments** are no longer in the navigation. The page is still routed at `#/cup` as "Legacy tournaments"
   and linked from the Season Hunt page, so results can be read and outstanding prizes claimed. The weekly
-  leaderboard is "My week" under Stats, a personal record.
+  table is the "Weekly fishing log" under Stats: statistics, with nothing to win.
 - Fishing happens at the pond. The gold strip under the Cast button switches the hunt on and off; with it on the
   button reads **Hunt cast** and the cast is sent to `SeasonHunt.cast` instead of `FishingGame.cast`. The rest of
   the cast is the ordinary flow.
@@ -349,7 +373,10 @@ src/play/              the local game's shell
   hunt.ts              Season Hunt in the browser: seasons, the seasonal cast, attempts waiting for their drand round, recording a hit, claiming
   pending.ts, claims.ts  actions on their way (a claim is sent once, its button waits)
   prefs.ts             on the contracts: where the saved fish (the Trophy Room) are kept (per chain and account)
-  ui/*.ts              pond, keepnet, daily, collection (with mastery), trophies (with trophyRoom), ranks, header, prize (the bottle reveal), profile (My Stats), hunt (the Season Hunt page and the pond strip), stats (debug telemetry)
+  coach.ts             first-time hints: which one is due, and what this browser remembers of them
+  ui/*.ts              pond, keepnet, daily, collection (its four sections: species with mastery, trophyRoom, trophies = the special fish, achievements), header, prize (the bottle reveal), profile (My Stats, with ranks = the week's log), hunt (the Season Hunt page and the pond strip), stats (debug telemetry)
+src/style.css          the base, the header, the pond and its panels, the tackle page
+src/styles/*.css       the rest, in load order: tokens (the four palettes, before style.css), stats, hunt, landing, collection, onboarding, responsive (touch and phone rules of the minigame)
 src/telemetry/         telemetry format, recorder and summary: pure, no DOM
 src/server/            the daily reward verifier: the check (dailyReward.ts), the chain reads (chain.ts), HTTP (http.ts)
                        the keeper: the pass (keeper.ts), the chain and drand (keeperChain.ts), HTTP (keeperHttp.ts)

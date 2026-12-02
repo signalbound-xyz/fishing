@@ -253,6 +253,10 @@ today, on either release.
 
 > The winner is the lowest-numbered attempt that hooked the target and was recorded within its settle window.
 
+In the source, and not yet on the chain, a recorded hit also needs its cast's fish landed ("The reel fight and
+the hunt"). Everything below is the same with it: an attempt whose fish was not landed cannot be recorded, which
+to every other attempt is the same as a hit nobody recorded.
+
 - **Numbering.** `seq` is assigned inside `hunt.cast`, so it is the order in which the casts were executed on the
   chain: by block, and by position inside a block. Two attempts never share a number, so **there are no ties** and
   no tie-break is needed.
@@ -409,7 +413,7 @@ see the balance report for why, and for the base chance by expected crowd.
 | Threat | Assessment |
 |---|---|
 | **Sybil: many wallets in one hand** | **Open in a free season; priced, not closed, in a ticketed one.** A per-wallet cap does not limit a person. Energy is free and refills, so a wallet costs gas only. See the numbers below. Levers that exist: `minLevel` (each wallet must be played up first, once), `rods` (each wallet must own a paid rod, once), and a ticket in PEARL burned by every wallet in every season (in the source, not on the chain). Not built: identity attestation |
-| Bots | A seasonal cast needs no skill for the target (its draw asks for no fight: "The reel fight and the hunt"), so a script is just a player who never misses a day. Bounded per wallet by the cap and energy; many wallets is the Sybil row |
+| Bots | On the chain a seasonal cast needs no skill for the target: its draw asks for no fight. In the source a hit needs its cast's fish landed ("The reel fight and the hunt"), which a script does every time, since the judge checks a recording and not who made it. Either way a script is a player who never misses a day. Bounded per wallet by the cap and energy; many wallets is the Sybil row |
 | Sequencer picks the randomness | Possible with the block-hash beacon (testnet only, enforced). Not possible with drand unless block timestamps lag by more than the margin; the keeper measures that lag on every pass ("If the clock lags") |
 | A hit nobody records in time | A hit counts only if `settle` is sent within the season's settle window after the cast; after that it is gone, by design (it is what makes the result final). The winner's own page sends it, the keeper sends it for a closed tab, and the page of a returning player finds its casts on the chain for the whole window. The season files give six hours, so both would have to be away that long. The price of a long window: the result is final, and the prize claimable, that much later |
 | Front-running a settlement | Gains nothing: the prize goes to the attempt's caster, whoever sends the proof |
@@ -522,12 +526,21 @@ tackle 1 in 17), for a testnet where a whole week saw three seasonal casts. The 
 ## The client
 
 - **Season Hunt** is its own page (`#/hunt`) and the one competition in the navigation (Pond, Season Hunt,
-  Tackle, Stats). It opens on the current weekly season: a header with the week's name, dates, pool, how many
-  hunts are concluded and a countdown to the next thing that happens; three hunt cards with the target, the
-  difficulty, the prize, the days and the status; and the details of the selected hunt (rules, odds with the
-  tackle in hand and with every other choice, the catch while it is being decided, the winner, the claim).
-  Completed weeks are in the archive under it, each with its three results, and a prize that was won and not yet
-  taken is offered at the top of the page whichever week it belongs to.
+  Tackle, Stats). It reads from the top down: the week (name, dates, pool, how many hunts are concluded, a
+  countdown to the next thing that happens); three hunt cards (target, difficulty, prize, days, status); then the
+  selected hunt with one line on where it stands, the player's own rod, lure and water with the chance of one
+  cast, and one primary action, **Go Fishing**. Two blocks open on request: **Optimize Your Setup**, the full
+  odds calculator, and the rules. Completed weeks are in the archive beside it, each with its three results, and
+  a prize that was won and not yet taken is offered at the top of the page whichever week it belongs to.
+- Where a hunt stands is one of: upcoming, upcoming with the prize not in, active, confirming your catch, awaiting
+  the final result (casting over, or a winner whose window is still open), yours to claim, completed with a
+  winner, prize claimed, ended with no winner, called off (`huntStage`, `web/src/game/week.ts`); with no season
+  running or announced the page says so. The page says "Prize secured" for a prize the contract holds.
+- The calculator tries tackle and waters on without touching anything: every row says whether it is equipped,
+  owned, to be bought first (with its price) or a locked water, a tried setup is labelled a what-if beside the
+  player's own chance, and nothing is bought or equipped from this page. Its numbers are the chance to hook the
+  target, exactly the contract's; on a version 2 hunt the page adds that the fish of the cast also has to be
+  landed and that this is not in the number.
 - On a development server `?huntDemo=<scene>` (`upcoming`, `monday`, `early`, `midweek`, `friday`, `finalizing`,
   `over`) shows a made-up week in that state, for looking at the page before a week exists on a chain. It reads
   nothing from a contract, sends nothing, cannot cast, and is not part of the production build.
@@ -536,7 +549,9 @@ tackle 1 in 17), for a testnet where a whole week saw three seasonal casts. The 
   after it (the bite, the reel, the catch card) is the ordinary flow, because it is an ordinary cast.
 - The result of an attempt is the contract's answer. The client waits for the attempt's drand round, fetches its
   signature from a public relay (only the round number is sent), asks `outcome`, and sends `settle` only for a
-  hit. A refused or failed `settle` leaves a "Record the catch" button on the page until the window closes.
+  hit. A refused or failed `settle` leaves a "Confirm the catch" button on the page until the window closes. On
+  a version 2 hunt (it answers `VERSION`) the client first asks `landingOf`: a hit whose fish is still on the
+  line is shown as such and followed until the fish is landed or lost, and only a landed one is sent.
 - Because the answer comes about 35 seconds after the cast, a player who keeps casting can make several more
   attempts before learning that an earlier one already hooked the fish. Those casts are ordinary casts with their
   ordinary catches; as attempts they are spent.
@@ -549,84 +564,109 @@ tackle 1 in 17), for a testnet where a whole week saw three seasonal casts. The 
 
 ## The reel fight and the hunt
 
-Release 005 of the game can make the fight decide whether a hooked fish is landed (`contracts/UPGRADES.md`, "The
-reel fight"; [ARCHITECTURE.md](ARCHITECTURE.md)). The hunt in the source and on the chain was written before that.
-This is how the two meet, what is wrong with it, and what closing the gap takes. **The hunt was not changed.**
+> A hooked fish is not a caught fish. A seasonal attempt can win only if the cast it was made with ended with its
+> fish on the pier.
 
-### What happens today, with a judge attached to the game
+That is the rule of the hunt **in the source** (`SeasonHunt`, `VERSION = 2`). **It is not on the chain.** The hunt
+on Fluent Testnet, `0xb09eA27c…`, is the first version, where a hit is decided by its draw alone, and its seasons
+keep that rule to their end: a plain contract cannot be changed, and a season's rules are not changed under it.
+Getting the new rule onto a network is a game upgrade and a new hunt ("The migration" below), each with the
+owner's explicit go-ahead.
 
-- **A seasonal cast is an ordinary cast**, so its ordinary fish has to be fought like any other and is lost with
-  a lost fight. `test_the_ordinary_catch_is_the_same_through_the_hunt` still holds.
-- **A fish on the line holds back the next seasonal cast.** `hunt.cast` calls `game.castFor`, which settles the
-  cast before it as `cast` does, and with a fish still in its 600 blocks that reverts `FishOn`. The whole
-  seasonal cast reverts: no attempt is numbered and none of the day's attempts is used
-  (`test_a_fish_on_the_line_holds_back_the_next_seasonal_cast`). The player fights the fish, or reels in the line,
-  and casts again.
-- **The target does not ask for a fight.** It is a draw of its own, proven to `settle` by the beacon. An attempt
-  that hooked the target wins the season, the prize and the trophy **whether or not the fish of that same cast was
-  landed, and without any fight for the target itself**
-  (`test_today_a_hit_stands_although_the_casts_own_fish_got_away`, named for what it is). That is not the rule
-  wanted: a player who fails a required reeling challenge should not take the trophy or the BLEND because the draw
-  came up.
+### What ties an attempt to a landed fish
 
-### Why this is not a small change
-
-1. **The hunt is a plain contract and cannot be changed.** Another rule is another hunt, deployed and attached in
-   place of this one (`setSeasonHunt`); the old one keeps its seasons, and prizes won there stay claimable there.
-2. **`settle` is open to everyone, and the winner's rule and its finality rest on that.** "Anyone can record a
-   hit for anyone" is why nobody can hide a hit, why the keeper can record hits for closed tabs, and why who sends
-   the transaction never matters. A fight cannot be open to everyone: the fight's seed is public, so whoever
-   settles could compute a recording that lands it, and a keeper that did so for the players would make the
-   fight a formality. The fight has to be the winner's own transaction, and then a closed tab loses the prize.
-3. **A lost fight has to be remembered.** Today an attempt is either recorded as the hit or not recorded. With a
-   fight there is a third outcome, hooked and lost, and it has to be written down, or the same attempt can be
-   fought again with another recording.
-4. **The hunt has nothing to cut a fight from yet.** It needs the target's fight (a seed from the attempt's
-   randomness, a difficulty, the band of the rod the cast was made with) and a way to replay it. The pieces
-   exist: `Attempt` stores the rod, the lure and the water; `game.loadout` gives the rod's catch there;
-   `ReelJudge.fightOf` / `landed` and `FightVerifier.replay` do the rest. Wiring them in is new code in the hunt.
-5. **A shortcut would be unsafe.** Checking in the page, or in the keeper, that "the fish was landed" before
-   recording a hit decides a prize off the chain, and anyone can call `settle` directly. Making the hit depend on
-   the ordinary catch of the same cast needs the game to keep the result of every settled cast, which it does not
-   (the cast is deleted) and has 412 bytes of room for.
-
-### The migration, as its own step
-
-A new `SeasonHunt` (the source has 5,193 bytes of room) with:
-
-```solidity
-// the winner's own transaction: the proof of the hit and the recording of the fight for the target
-function settle(uint256 id, uint64 seq, bytes calldata proof, bytes calldata recording) external;
-mapping(uint256 id => mapping(uint64 seq => bool)) public lostOnTheLine;   // hooked, fought, lost: final
+```
+attempt (season, seq)  →  player  →  the game's number of that cast (Cast.nonce)  →  landed?  →  the target's draw
+        hunt                hunt            hunt, kept at cast time               game          hunt + beacon
 ```
 
-- `msg.sender` must be the attempt's player. The fight is `judge.landed(keccak256(attempt seed, "target"), target
-  species, water, rod catch from game.loadout(attempt's rod, lure, 0, water), recording)`. A recording that lands
-  it records the hit as today. One that does not sets `lostOnTheLine` and emits an event, without reverting, so
-  that a lost fight that was sent cannot be tried again.
-- **The order of winners does not change.** The rule becomes: the lowest-numbered attempt that hooked the target
-  *and was landed* within its settle window. The window stays per attempt and bounded, so the argument for
-  finality is the one in "Who wins": attempts with lower numbers run out no later than the recorded one. A hit
-  that is lost on the line is the same, to everybody else, as a hit that was never recorded. The invariant suite
-  and `testFuzz_earlier_attempts_never_outlast_later_ones` carry over; they need the third outcome added.
-- **Prizes already final are not touched.** They are in the old contract, which nothing here changes. Replace the
-  hunt between weeks, with no season running or closing on the old one, as for the ticketed hunt
-  ("What is in the source and not on the chain").
-- **The keeper stops recording hits** on the new hunt (it has no recording and must not compute one). It can
-  still report hits that wait for their players. A hit whose player does not come back within the settle window
-  is lost: six hours in the season files.
-- **The client** plays a second fight after a seasonal cast that hooked the target, the season's fish, and sends
-  it with the proof. That is a new screen and a new state to recover after a reload.
-- **Decide first how hard the target fights.** By the game's rule a Legendary target outside calm water is
-  difficulty 5, which the model players of `web/REEL_BALANCE.md` lose 72%, 50% and 24% of the time with the
-  starter rod, while a script loses none. For a prize that is a worse trade than for PEARL: the fight would hand
-  the season to whoever automates it. A fixed, moderate difficulty per season (a field of `Rules`) is the
-  alternative to weigh.
-- **What it still does not do:** tell a person from a script. Everything under "Sybil" and "Bots" in the security
-  assessment stands, and the fight adds a reason to script.
+- **The game marks a cast when it mints the cast's fish** (`FishingGame.landedCasts`, one bit per cast number of a
+  player, appended to the storage; release 006 in `contracts/UPGRADES.md`). With a judge attached that takes the
+  player's own recording of the reel fight, replayed by `ReelJudge` inside `reel`. Nothing else sets the bit: a
+  cast with no bite, a bottle, a fish that got away, a line reeled in empty, a cast left in the water.
+- **The hunt keeps the game's number of the cast with the attempt** (`_castNonce[id][seq]`, read from
+  `game.castOf` in the same transaction as `castFor`), and `settle` asks the game for exactly that bit
+  (`extsload` of the mapping's word) after the draw has been proven. No bit: `NotLanded`.
+- **A seasonal cast is refused while the game has no judge** (`NoReelJudge`). With no judge every bite is minted
+  without a fight, and its mark would stand for a fight that never happened.
+- `landingOf(id, seq)` says which of three things an attempt's cast is: in the water, landed, lost. It is for
+  clients and the keeper, so that nobody sends a `settle` that cannot stand; `settle` itself reads the bit.
 
-Until that is built and deployed, the honest statement of the rule is: *the ordinary fish of a seasonal cast can
-be lost in its fight; the season's fish cannot.*
+| The cast of an attempt that hooked the target | What `settle` does | Test |
+|---|---|---|
+| found nothing (no bite) | `NotLanded`, for good | `test_a_hit_on_a_cast_with_no_bite_wins_nothing` |
+| bit, and the fight was lost | `NotLanded`, for good | `test_a_hit_whose_fish_got_away_wins_nothing` |
+| bit, and was never reeled in (600 blocks ran out, or the next cast swept it) | `NotLanded`, for good | `test_an_abandoned_cast_wins_nothing` |
+| is still in the water | `NotLanded` for now: the player lands the fish, then it can be settled inside its window | `test_a_hit_counts_once_its_fish_is_landed` |
+| was landed | the hit is recorded, by anyone, as before | `test_a_hit_counts_once_its_fish_is_landed` |
+| was landed, and an earlier hit lost its fish | the later, landed one wins | `test_an_earlier_hit_that_lost_its_fish_does_not_beat_a_later_landed_one` |
+| was landed after a later hit was recorded | the earlier one takes the catch over, inside its window | `test_an_earlier_hit_still_on_the_line_takes_over_once_it_is_landed` |
+
+**Replay and reuse.** A cast number belongs to one cast of one player and is never reused; the bit is written
+once, by the game, for that number. A fight won on another cast marks another number
+(`test_a_fight_won_on_another_cast_does_not_count`). A recording cannot be sent twice: `reel` deletes the cast.
+The hunt has no function that takes a recording, a flag or an address in place of the game's mark
+(`test_no_call_reaches_the_prize_without_a_landed_hit` walks every external function).
+
+### Why it is built this way
+
+An earlier design in this document gave the target a second fight of its own, sent by the winner. This one
+replaced it because it needs none of what made that expensive:
+
+1. **`settle` stays open to everyone.** The landing is not something the settler brings: it is the player's own
+   `reel`, already checked by the judge, written down by the game. So nobody can hide a hit, the keeper still
+   records hits for closed tabs, and who sends the transaction still does not matter. The keeper computes no
+   recording and could not use one.
+2. **No third outcome to store in the hunt.** "Hooked and lost" is simply an attempt whose cast is not marked.
+3. **The game pays 75 bytes** for it (337 are left), and nothing about a cast, a fight, a fish or the economy
+   changes. The mapping has no getter in the game; `GameLens.landed(player, nonce)` names it.
+4. **The page decides nothing.** The client and the keeper read `landingOf` to know what to do; the prize depends
+   on the bit `settle` reads itself.
+
+The hunt reads the game's storage by slot (`LANDED_SLOT = 31`). The game's layout is append-only and checked on
+every upgrade (`check-layout.sh`), and `test_the_hunt_reads_the_games_own_mark` fails if the slot ever moves.
+
+### What it changes for players, and what it does not
+
+- **The chance shown is the chance to hook the target.** To win, the same cast also has to bite (65% to 95% by
+  tackle) and be reeled in, so fewer hits stand than before. Nothing in the season files was changed for it: the
+  base chance is the organiser's number. **Recommended, not done:** when the first season is created on the new
+  hunt, raise `baseChanceBillionths` by about the share of hits expected to fall away, so that a season is won
+  about as often as before. With a bite at 80% and seven fights in ten landed that is roughly 1.8 times;
+  `web/SEASON_HUNT_BALANCE.md` and `web/REEL_BALANCE.md` have the numbers to redo it with.
+- **The target has to be landed in time.** The fish is the player's for 600 blocks, and the hit has to be settled
+  inside the season's settle window. With the block-hash beacon the attempt's randomness can be read for 256
+  blocks only, so on the prototype the fish has to be on the pier and the hit settled within those.
+- **Order and finality are unchanged.** The winner is the lowest-numbered attempt that hooked the target, landed
+  its catch and was settled inside its window; a hit that lost its fish is, to everybody else, a hit that was
+  never recorded. The argument under "Who wins" holds word for word, and so do
+  `testFuzz_earlier_attempts_never_outlast_later_ones` and the invariant suite, which now also plays the reel
+  (`invariant_the_catch_is_held_by_a_landed_cast`).
+- **It does not tell a person from a script.** The judge checks that a recording lands the fish, not who or what
+  made it. A script lands every fish, so this rule costs honest players more than it costs a farm. Everything
+  under "Sybil" and "Bots" in the security assessment stands. No agent detection, CAPTCHA or identity check is
+  part of this.
+
+### The migration
+
+Nothing below has been done. Each numbered step sends transactions and needs the owner's go-ahead.
+
+1. **Upgrade the game to release 006** and ship this build's `GameLens` with it, by `contracts/UPGRADES.md`
+   (still water, layout check, rehearsal on a fork). The upgrade alone changes nothing a player can see: the first
+   hunt does not read the marks.
+2. **Let the first hunt finish.** Season 1 runs until 9 December 2026 on its own rule. Its winner claims there,
+   and the trophy is minted there. **`landFor` answers only the attached hunt**, so a prize won on the first hunt
+   must be claimed with its trophy (or `mintTrophy` called) before another hunt is attached; a prize nobody won
+   goes back to its sponsor with `reclaim`. It cannot be rolled over into another contract.
+3. **Deploy the new hunt** (and its beacon) with `script/SeasonHunt.s.sol`, `deploy()`. Nothing is attached yet.
+4. **`attach()`**, between seasons. The script refuses when the game still runs a release without the marks
+   (it compares the implementation's code with the recorded releases below 006) or when the lens has no
+   `landed`, and warns when no judge is attached: on such a game a version 2 hunt could never be won.
+5. **Create and fund seasons on the new hunt**, with the base chance decided as above. The client and the keeper
+   read the hunt named in `deployments/<chainId>.json`; they find out which rule it has by asking for `VERSION`.
+
+Until then the honest statement of the rule on the chain is: *the ordinary fish of a seasonal cast can be lost in
+its fight; the season's fish cannot.* The page says "hook and land" only to a hunt that answers `VERSION`.
 
 ## Before a public launch
 
@@ -662,7 +702,7 @@ details.
 | The game does not buy a trophy | `FishingGame` (`isTrophy`, `TrophyNotForSale`), `GameLens.isTrophy` | **done**: release 005, 25 November 2026 | — |
 | Four views moved from the game to the lens | `FishingGame`, `GameLens` | **done**: release 005 | — |
 | The reel fight in ordinary fishing: a lost fight loses the fish (412 bytes left free in the game) | `FishingGame` (`reel(bytes)`, `setReelJudge`), `ReelJudge` | **done**: a `ReelJudge` attached on 26 November 2026, replaced on 30 November 2026 by a gentler one for rough water, `0xb707de13…` | — (`detach()` takes it off again: `contracts/UPGRADES.md`, "The reel fight", step 5) |
-| A fight for the season's fish | nowhere: a design only ("The reel fight and the hunt" above) | a hit is decided by its draw alone | a new hunt contract, its client and keeper, between weeks |
+| A hit counts only when its cast's fish was landed | `FishingGame` (`landedCasts`, 75 bytes, 337 left), `GameLens.landed`, `SeasonHunt` version 2 (`NotLanded`, `NoReelJudge`, `landingOf`), the keeper and the client | a hit is decided by its draw alone; season 1 keeps that rule | game release 006 with its lens, then a new hunt attached between seasons ("The migration") |
 | Season tickets | `SeasonHunt` (`createTicketed`, `buyTicket`, `tickets`) | the first hunt, `0xb09eA27c…`, has none | deploy a new hunt and beacon (`deploy()`), then `attach()` it in place of the old one |
 | Six hours to record a hit | the season files | season 0 was created with one hour and keeps it | nothing: it applies to seasons created from now on, on either hunt |
 | The keeper's clock check, the client's ticket and trophy handling, the longer search for one's own casts | `web/` | the keeper is not running | ship the client; switch the keeper on ([web/KEEPER.md](web/KEEPER.md)) |
@@ -683,7 +723,11 @@ sent; a week file without one runs on either.
   hits and misses, concurrent hits, settlement order, unsettled and expired attempts, finality, claiming, the
   trophy, double claims, refunds, roll-over, unauthorized withdrawals, history paging, tournaments running beside
   a season, the season file, reentrancy with a hostile token, a hunt on the drand beacon with a real round, and
-  that the game refuses to buy a trophy.
+  that the game refuses to buy a trophy. The landing rule: a hit whose cast found nothing, lost its fight or was
+  abandoned wins nothing; a hit still on the line counts once its fish is landed; an earlier hit that lost its
+  fish does not beat a later landed one, and one landed late still takes over; a fight won on another cast does
+  not count; the hunt reads the game's own mark; no seasonal cast without a judge; no external call reaches the
+  prize without a landed hit.
 - `SeasonTicket.t.sol`: a ticketed season and a free one side by side. The price is final and announced; no cast
   without the ticket, and nothing charged for the refusal; the PEARL is burned (the supply falls, the hunt holds
   none, `ticketsBurned` counts it); once per wallet and per season; no ticket before the start, after the end, in
@@ -692,11 +736,12 @@ sent; a week file without one runs on either.
   tests over prices and buyers.
 - `SeasonHunt.invariant.t.sol`: random sequences of every action anyone can take. The escrow always equals the
   prizes owed and the tokens held; every BLEND that went in is still there, went to a winner or went back to its
-  sponsor; a prize leaves once; a final result never changes; the catch is always held by the lowest hit settled;
-  no PEARL is minted.
+  sponsor; a prize leaves once; a final result never changes; the catch is always held by the lowest hit settled,
+  and by a cast the game marked as landed (the handler reels, well and badly); no PEARL is minted.
 - `DrandBeacon.t.sol`: real rounds, wrong rounds, altered and malformed proofs.
 - `Upgrade.t.sol`: the hunt attached on top of the released state after an upgrade; a player from the released
-  world casts, wins and claims, and every other player, fish and tournament is as before.
+  world casts, lands the fish, wins and claims, and every other player, fish and tournament is as before.
+- `ReelFight.t.sol`: only a cast that lands its fish is marked, and marks across a whole word of casts.
 - `UpgradeFork.t.sol` (`FORK_RPC=fluent_testnet`, part of `./preflight.sh fluent_testnet`): the upgrade, the
   hunt's deployment by its script, a season from the season file funded with the network's own BLEND, a cast, a
   real drand round, the prize and the trophy, on a fork of the live network.
@@ -713,9 +758,12 @@ sent; a week file without one runs on either.
   against the compiler's own getters on the same storage.
 - `web`: `src/game/hunt.test.ts` (the chance arithmetic against the contract's numbers, the drand round of a cast,
   the block ranges in which a player's own casts are looked for over a six-hour window),
-  `src/server/keeper.test.ts` (the keeper, its clock check among the rest),
+  `src/server/keeper.test.ts` (the keeper, its clock check among the rest, and on a version 2 hunt: a hit whose
+  fish is still on the line waits, one whose fish was lost is dropped, a landed one is recorded),
   `src/game/week.test.ts` (the week file's validation with and without tickets, grouping by the registry, every card and week status, the
-  countdown, the archive, claims, seasons from before weekly seasons, a registry that disagrees with the chain),
+  countdown, the archive, claims, seasons from before weekly seasons, a registry that disagrees with the chain,
+  and where a hunt stands for the angler looking at it: upcoming, prize not in, active, confirming a catch,
+  awaiting the final result, yours to claim, claimed, no winner, called off),
   `sim/week.test.ts` (the week simulation, and that the week file's base chances are the fitted ones),
   `src/play/routes.test.ts` (the navigation without Tournaments, the legacy page still routed).
 

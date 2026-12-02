@@ -54,7 +54,8 @@ import {
   type ReelParams,
   type ReelState,
 } from '../../game/minigame';
-import { canEnter, isUnlocked, purchaseState, unlockText } from '../../game/progress';
+import { canEnter, isUnlocked, newlyAchieved, purchaseState, unlockText } from '../../game/progress';
+import { TIPS, coachMemory, coachSig, retireTips, skipTips, tipFor, type CoachStep } from '../coach';
 import { RARITY_CLASS } from '../../i18n';
 import { WaterScene } from '../../scene';
 import { emit, state } from '../../store';
@@ -91,6 +92,8 @@ let lockEl: HTMLElement;
 let hookBtn: HTMLButtonElement;
 let landBtn: HTMLButtonElement;
 let reelEl: HTMLElement;
+/** The first-time hint over the water (play/coach.ts). It takes no clicks: the scene under it is the reel. */
+let coachEl: HTMLElement;
 let phase: Phase = 'idle';
 let ticket: CastTicket | null = null;
 let hooked: Hooked | null = null;
@@ -106,7 +109,8 @@ export function initPond(sceneHost: HTMLElement, controlsHost: HTMLElement): () 
   hookBtn = h('button', { class: 'btn btn-reel hidden', text: 'Hook!', onclick: () => doHook() });
   landBtn = h('button', { class: 'btn btn-reel hidden', text: 'Land it', title: 'Send the settlement transaction again', onclick: () => void settleOnChain() });
   reelEl = h('div', { class: 'reel hidden' });
-  sceneHost.append(canvas, statusEl, lockEl, hookBtn, landBtn, reelEl, overlayEl);
+  coachEl = h('div', { class: 'coach-scene hidden', attrs: { role: 'status' } });
+  sceneHost.append(canvas, statusEl, coachEl, lockEl, hookBtn, landBtn, reelEl, overlayEl);
   scene = new WaterScene(canvas);
 
   sceneHost.addEventListener('pointerdown', (e) => {
@@ -120,7 +124,7 @@ export function initPond(sceneHost: HTMLElement, controlsHost: HTMLElement): () 
   window.addEventListener('pointerup', () => (holding = false));
   window.addEventListener('blur', () => (holding = false));
 
-  const renderControls = mount(controlsHost, () => sigOf(rev(), phase, viewLoc, energyNow(getSave(), Date.now()), state.wallet?.address, dailyBadge(), huntStripSig(), world.castingPaused, world.fights.on), renderControlsView, whilePlayerLoads(controlsSkeleton));
+  const renderControls = mount(controlsHost, () => sigOf(rev(), phase, viewLoc, energyNow(getSave(), Date.now()), state.wallet?.address, dailyBadge(), huntStripSig(), world.castingPaused, world.fights.on, coachSig()), renderControlsView, whilePlayerLoads(controlsSkeleton));
   return () => {
     renderControls();
     resumeChainCast();
@@ -150,8 +154,27 @@ function syncScene(): void {
 
 export const pondBusy = (): boolean => phase !== 'idle' && phase !== 'result';
 
+/**
+ * The hint over the water while the float is out. The fight's own hint is not here: on a phone the reel panel
+ * fills the scene, so it stands in the panel, in place of the rule (startFight).
+ */
+function paintCoach(): void {
+  const step = phase === 'waiting' || phase === 'bite' ? tipFor(coachMemory(), 'float', getSave().stats.catches) : null;
+  coachEl.classList.toggle('hidden', !step);
+  coachEl.className = `coach-scene${step ? ` coach-${step}` : ' hidden'}`;
+  if (!step) return coachEl.replaceChildren();
+  if (coachEl.dataset.step === step && coachEl.childElementCount) return;
+  coachEl.dataset.step = step;
+  coachEl.replaceChildren(h('b', { text: TIPS[step].title }), h('span', { text: TIPS[step].text }));
+}
+
 function setPhase(p: Phase): void {
+  // a hint has had its showing once the moment it explains is over
+  if (phase === 'bite' && p !== 'bite') retireTips('hook');
+  if (phase === 'reeling' && p !== 'reeling') retireTips('reel');
+  if (p === 'casting') retireTips('water', 'tackle', 'cast');
   phase = p;
+  paintCoach();
   hookBtn.classList.toggle('hidden', p !== 'bite');
   hookBtn.disabled = false;
   landBtn.classList.toggle('hidden', !(p === 'landing' && landRetry));
@@ -608,6 +631,9 @@ function landingFrom(out: CaughtOutcome, before: ReturnType<typeof getSave>): La
     levelUp: levelOf(after.xp) > levelOf(before.xp) ? levelOf(after.xp) : null,
     unlocked: out.unlocked,
     countedThisWeek: out.counted,
+    first: before.stats.catches === 0,
+    xp: Math.max(0, after.xp - before.xp),
+    achieved: newlyAchieved(before, after).map((a) => a.title),
   };
 }
 
@@ -875,7 +901,10 @@ function startFight(plan: CastFight): void {
   reelEl.replaceChildren(
     promptEl,
     h('div', { class: 'reel-label' }, h('span', { text: 'Line tension' }), h('span', { class: 'muted', text: PULL[reelD] })),
-    h('div', { class: 'reel-note reel-rule' }, h('b', { text: 'One try. ' }), 'If the needle reaches the end of the red, the line snaps; if the line stays slack, the fish swims away. Either way it is gone for good. The red only warns: let go and the needle comes back.'),
+    // a first fight gets the same rule with how to play it; never both, the panel has to fit a phone's scene
+    tipFor(coachMemory(), 'fight', getSave().stats.catches)
+      ? h('div', { class: 'reel-note reel-rule reel-coach' }, h('b', { text: `${TIPS.reel.title}. ` }), TIPS.reel.text)
+      : h('div', { class: 'reel-note reel-rule' }, h('b', { text: 'One try. ' }), 'If the needle reaches the end of the red, the line snaps; if the line stays slack, the fish swims away. Either way it is gone for good. The red only warns: let go and the needle comes back.'),
     gaugeEl,
     h('div', { class: 'haul', attrs: { 'aria-hidden': 'true' } }, h('span', { class: 'haul-you', text: 'You' }), h('div', { class: 'haul-line' }, tautEl, fishEl)),
     holdBtn,
@@ -1084,8 +1113,8 @@ function showCatch(l: Landing, fightLine: string | null = null): void {
   const note = (cls: string, text: string): void => void notes.push(h('div', { class: `note ${cls}`, text }));
   // a record wears a medal; the star is kept for "saved"
   const record = (text: string): void => void notes.push(h('div', { class: 'note gold record' }, icon('medal'), text));
-  if (f.isSpecial) note('gold', 'Special fish! See the Trophies tab');
-  if (l.newSpecies) note('gold', 'New species discovered');
+  if (f.isSpecial) note('gold', 'Special fish! See Collection, Special Fish');
+  if (l.newSpecies) note('gold', l.first ? `New species discovered: ${sp.name} is in your Collection` : 'New species discovered');
   if (l.newOverallRecord) record('Heaviest catch ever');
   else if (l.newBest) record(`Personal best for ${sp.name}`);
   if (l.levelUp) {
@@ -1093,6 +1122,7 @@ function showCatch(l: Landing, fightLine: string | null = null): void {
     celebrateLevel();
   }
   for (const id of l.unlocked) note('gold', `${LOCATIONS[id].name} unlocked`);
+  for (const title of l.achieved ?? []) note('gold', `Achievement complete: ${title}. Claim it in Collection`);
   for (const c of completedBy(f.id)) note('gold', `Daily challenge done: ${describeGoal(c.goal)}`);
   const canQuickSell = !f.isSpecial && !isValuable(f);
   // A catch the player may want to keep: the Save action stands out. It is the one collection action there is: a
@@ -1143,13 +1173,16 @@ function showCatch(l: Landing, fightLine: string | null = null): void {
   overlayEl.replaceChildren(
     h(
       'div',
-      { class: `reveal reveal-catch ${RARITY_CLASS[f.rarity]}` },
-      h('div', { class: 'reveal-title', text: 'Catch!' }),
+      { class: `reveal reveal-catch ${RARITY_CLASS[f.rarity]}${l.first ? ' reveal-first' : ''}` },
+      h('div', { class: 'reveal-title', text: l.first ? 'Your first catch!' : 'Catch!' }),
       fishArt(f.speciesId, { cls: 'reveal-img' }),
       h('div', { class: 'reveal-name', text: sp.name }),
       h('div', { class: 'reveal-tags' }, rarityTag(f.rarity), qualityTag(f.quality)),
-      h('div', { class: 'reveal-stats' }, h('span', { text: fmtWeight(f.weight) }), h('span', { class: 'pearl', text: `${pearl(f.sellPrice)} PEARL` })),
-      h('div', { class: 'muted small', text: l.countedThisWeek ? `+${f.tournamentScore} pts · counts in this week's top 10` : `${f.tournamentScore} pts · below your weekly top 10` }),
+      h('div', { class: 'reveal-stats' }, h('span', { text: fmtWeight(f.weight) }), h('span', { class: 'pearl', text: `${pearl(f.sellPrice)} PEARL` }), l.xp ? h('span', { class: 'reveal-xp', text: `+${l.xp} XP` }) : null),
+      // a first fish is about the fish: what it is, and what to do with it
+      l.first
+        ? h('div', { class: 'reveal-first-note', text: 'It is in your Keepnet now. Sell it for PEARL to buy better tackle, or save it to your Trophy Room.' })
+        : h('div', { class: 'muted small', text: l.countedThisWeek ? `+${f.tournamentScore} pts · counts in this week's top 10` : `${f.tournamentScore} pts · below your weekly top 10` }),
       fightLine ? h('div', { class: 'muted small', text: fightLine }) : null,
       notes,
       h('div', { class: 'muted small', text: `Fresh catch: +${Math.round(TUNING.freshBonus * 100)}% if sold within ${TUNING.freshWindowMs / 60_000} min, ${pearl(f.sellPrice)} after` }),
@@ -1240,6 +1273,40 @@ function controlsSkeleton(): HTMLElement[] {
   ];
 }
 
+/** A first-time hint beside the control it is about: what to do, "Got it", and a way to switch the hints off. */
+function coachCard(step: CoachStep): HTMLElement {
+  const tip = TIPS[step];
+  return h(
+    'div',
+    { class: `coach coach-${step}`, attrs: { role: 'note', 'aria-label': 'Tip for new anglers' } },
+    h('span', { class: 'coach-k', text: `Tip ${['water', 'tackle', 'cast'].indexOf(step) + 1} of 3` }),
+    h('b', { text: tip.title }),
+    h('span', { class: 'coach-text', text: tip.text }),
+    h(
+      'div',
+      { class: 'coach-act' },
+      h('button', {
+        class: 'btn btn-sm',
+        text: 'Got it',
+        attrs: { type: 'button' },
+        onclick: () => {
+          retireTips(step);
+          emit();
+        },
+      }),
+      h('button', {
+        class: 'link',
+        text: 'Skip tips',
+        attrs: { type: 'button' },
+        onclick: () => {
+          skipTips();
+          emit();
+        },
+      }),
+    ),
+  );
+}
+
 function renderControlsView(): HTMLElement[] {
   const s = getSave();
   const now = Date.now();
@@ -1247,6 +1314,8 @@ function renderControlsView(): HTMLElement[] {
   const out: HTMLElement[] = [];
 
   const guest = CHAIN && !state.wallet;
+  // a newcomer's hint, beside the control it is about; nobody who has landed a few fish sees one
+  const tip = guest || busy ? null : tipFor(coachMemory(), 'idle', s.stats.catches);
   // on the contracts the owner may stop new casts for a while; whatever is in the water is still reeled in
   const reason = guest ? null : CHAIN && world.castingPaused ? 'Casting is paused for maintenance. It will be back shortly.' : castBlocker(s, now);
   const cost = LOCATIONS[s.location].energyCost;
@@ -1286,6 +1355,8 @@ function renderControlsView(): HTMLElement[] {
     ),
   );
 
+  if (tip === 'cast') out.push(coachCard(tip));
+
   // a season is being fished: the switch between ordinary and seasonal casts, and what a cast here is worth
   const strip = guest ? null : huntStrip(busy);
   if (strip) out.push(strip);
@@ -1314,6 +1385,7 @@ function renderControlsView(): HTMLElement[] {
       'section',
       { class: 'picker' },
       h('h3', { text: 'Location' }),
+      tip === 'water' ? coachCard(tip) : null,
       h(
         'div',
         { class: 'spots' },
@@ -1370,6 +1442,7 @@ function renderControlsView(): HTMLElement[] {
       'section',
       { class: 'picker' },
       h('div', { class: 'picker-head' }, h('h3', { text: 'Tackle' }), h('a', { class: 'link', text: 'Tackle shop →', attrs: { href: '#/tackle' } })),
+      tip === 'tackle' ? coachCard(tip) : null,
       h(
         'div',
         { class: 'gear' },
@@ -1434,9 +1507,9 @@ export function tickPond(): void {
 // On the dev server: `fishingCard(i, { best: true })` shows the catch card of the i-th fish in the keepnet without
 // a cast, to look at what the card offers (save it, hang it, sell it).
 if (import.meta.env.DEV) {
-  (window as unknown as { fishingCard?: unknown }).fishingCard = (i = 0, o: { best?: boolean; record?: boolean } = {}): void => {
+  (window as unknown as { fishingCard?: unknown }).fishingCard = (i = 0, o: { best?: boolean; record?: boolean; first?: boolean } = {}): void => {
     const s = getSave();
     const fish = s.fish[i];
-    if (fish) showCatch({ save: s, fish, newSpecies: false, newBest: !!o.best, newOverallRecord: !!o.record, levelUp: null, unlocked: [], countedThisWeek: false });
+    if (fish) showCatch({ save: s, fish, newSpecies: false, newBest: !!o.best, newOverallRecord: !!o.record, levelUp: null, unlocked: [], countedThisWeek: false, first: !!o.first, xp: o.first ? 10 : 0, achieved: [], ...(o.first ? { newSpecies: true } : {}) });
   };
 }

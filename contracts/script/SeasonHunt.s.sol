@@ -212,8 +212,43 @@ contract SeasonHuntScript is Script {
         require(game.seasonHunt() != address(hunt) && hunt.count() == 0, "a fresh hunt must be detached and empty");
     }
 
+    /// @dev The first release of the game that marks the casts whose fish was landed (FishingGame.landedCasts).
+    uint256 internal constant FIRST_RELEASE_WITH_MARKS = 6;
+    bytes32 internal constant IMPL_SLOT = 0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc;
+
+    /// @dev A hunt that counts a hit only for a landed cast (VERSION 2 and up) reads the game's marks. On a game
+    ///      that keeps none, no attempt could ever be settled: the season would run and its prize could only go
+    ///      back. So such a hunt is attached only to a game that keeps them: the code behind the game's proxy is
+    ///      none of the releases from before the marks, and this build's lens, shipped with the upgrade, answers
+    ///      for them. A judge is asked for as well, with a warning: without one the hunt refuses every cast.
+    function _requireLandingMarks(FishingGame game, SeasonHunt hunt) internal view {
+        (bool versioned,) = address(hunt).staticcall(abi.encodeWithSignature("VERSION()"));
+        if (!versioned) return;
+        string memory dir = string.concat(vm.projectRoot(), "/releases/", vm.toString(block.chainid), "/");
+        if (vm.exists(string.concat(dir, "index.json"))) {
+            address impl = address(uint160(uint256(vm.load(address(game), IMPL_SLOT))));
+            string[] memory names = vm.parseJsonStringArray(vm.readFile(string.concat(dir, "index.json")), ".FishingGame.releases");
+            for (uint256 i; i < names.length; i++) {
+                string memory rel = vm.readFile(string.concat(dir, "FishingGame/", names[i], "/release.json"));
+                if (vm.parseJsonUint(rel, ".release") >= FIRST_RELEASE_WITH_MARKS) continue;
+                require(
+                    impl.codehash != vm.parseJsonBytes32(rel, ".runtimeCodeHash"),
+                    "the game runs a release that does not mark landed casts: upgrade it first (contracts/UPGRADES.md, Release 006)"
+                );
+            }
+        }
+        address lens = _address(".lens");
+        (bool marks, bytes memory out) = lens.staticcall(abi.encodeWithSignature("landed(address,uint256)", address(0), 0));
+        require(marks && out.length == 32, "the lens has no landed(): ship this build's lens with the game's upgrade first");
+        (bool asked, bytes memory judge) = lens.staticcall(abi.encodeWithSignature("reelJudge()"));
+        if (!asked || abi.decode(judge, (address)) == address(0)) {
+            console2.log("WARNING: no reel judge is attached to the game; this hunt takes no cast until one is");
+        }
+    }
+
     function _attach(FishingGame game, SeasonHunt hunt) internal {
         _requireHook(game);
+        _requireLandingMarks(game, hunt);
         (, address sender,) = vm.readCallers();
         require(game.owner() == sender, "the sender does not own the game");
         require(address(hunt.fishNft()) == address(game.fishNft()), "the hunt mints into another fish contract");

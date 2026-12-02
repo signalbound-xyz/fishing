@@ -27,6 +27,7 @@ contract GameLens {
     uint256 internal constant WEEK_PLAYERS_SLOT = 24; // mapping(uint256 => address[]) _weekPlayers
     uint256 internal constant TROPHY_SLOT = 29; // mapping(uint256 => bool) isTrophy
     uint256 internal constant REEL_JUDGE_SLOT = 30; // IReelJudge reelJudge
+    uint256 internal constant LANDED_SLOT = 31; // mapping(address => mapping(uint256 => uint256)) landedCasts
 
     /// @dev Everything a client needs about one player, in one call.
     struct PlayerView {
@@ -260,6 +261,13 @@ contract GameLens {
     ///         its fish without a fight.
     function reelJudge() public view returns (address) {
         return address(uint160(_word(REEL_JUDGE_SLOT)));
+    }
+
+    /// @notice Whether the cast number `nonce` of `who` (`Cast.nonce`) ended with its fish landed and minted. False
+    ///         for a cast that found nothing, a bottle or a fish that got away, for one still in the water, and
+    ///         for every cast settled by a release of the game that did not keep this (before 006).
+    function landed(address who, uint256 nonce) external view returns (bool) {
+        return (_word(_slot(nonce >> 8, _slot(uint160(who), LANDED_SLOT))) >> (nonce & 255)) & 1 != 0;
     }
 
     /// @notice Blocks after a cast's randomness block in which its fish can be reeled in.

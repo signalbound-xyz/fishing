@@ -1,4 +1,14 @@
-/** Fish collection: the permanent encyclopedia, grouped by location. */
+/**
+ * The Collection tab: everything the player collects, behind one short row of sections.
+ *
+ *   Species       the permanent encyclopedia, a water at a time, with each water's mastery
+ *   Trophy Room   the favourite catches (ui/trophyRoom.ts)
+ *   Special Fish  the special fish, what they unlock and the passive bonus (ui/trophies.ts)
+ *   Achievements  the collector's totals and every reward that can be claimed
+ *
+ * One section is on screen at a time, and the waters of the encyclopedia fold, so the tab stays short on a phone.
+ * Other parts of the page open a section through `openCollection` (the `fishing:open-tab` event, play/app.ts).
+ */
 import { LOCATIONS, SPECIES, special } from '../../game/content';
 import { TIERS, allMastery, masterySummary, percent, type LocationMastery, type SpeciesMastery, type TierId } from '../../game/mastery';
 import { achievements, collectorStats, isUnlocked, locationProgress, unlockText } from '../../game/progress';
@@ -13,9 +23,36 @@ import { claim, claimsSig, claiming } from '../claims';
 import { getSave, rev } from '../state';
 import { pearl, rarityTag } from './fmt';
 import { masteryBadge } from './masteryBadge';
+import { renderSpecials, specialsSig } from './trophies';
+import { trophiesOf } from '../../game/favorites';
+import { renderRoom, roomSig } from './trophyRoom';
+
+export type CollectionView = 'species' | 'room' | 'special' | 'achievements';
+const VIEWS: [CollectionView, string][] = [
+  ['species', 'Species'],
+  ['room', 'Trophy Room'],
+  ['special', 'Special Fish'],
+  ['achievements', 'Achievements'],
+];
+let view: CollectionView = 'species';
+/** The waters whose species are unfolded. Empty until the first draw, which opens the water the player fishes. */
+let openWaters: Set<number> | null = null;
+let redraw: () => void = () => {};
 
 export function initCollection(host: HTMLElement): () => void {
-  return mount(host, () => sigOf(rev(), claimsSig()), render, whilePlayerLoads(() => panelSkeleton('Loading your collection', { line: 'Discovered 00/00 species', boxes: 4, height: 88 })));
+  redraw = mount(
+    host,
+    () => sigOf(rev(), claimsSig(), view, openWaters && [...openWaters], roomSig(), specialsSig()),
+    render,
+    whilePlayerLoads(() => panelSkeleton('Loading your collection', { line: 'Discovered 00/00 species', boxes: 4, height: 88 })),
+  );
+  return redraw;
+}
+
+/** Shows one section of the Collection. The caller brings the tab itself into view (play/app.ts). */
+export function openCollection(v: CollectionView): void {
+  view = v;
+  redraw();
 }
 
 /**
@@ -118,7 +155,11 @@ function masteryOverview(all: LocationMastery[]): HTMLElement {
             class: `mastery-chip lvl-${m.level}`,
             title: `${loc.name}: ${tier}${m.current ? ` · ${percent(m.progress, false)}% of ${TIERS[m.level].name}` : ''}`,
             attrs: { type: 'button' },
-            onclick: () => document.getElementById(sectionId(loc.id))?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }),
+            onclick: () => {
+              openWaters?.add(loc.id);
+              redraw();
+              document.getElementById(sectionId(loc.id))?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+            },
           },
           masteryBadge(loc.id, m.level, 2),
           h('span', { class: 'mastery-chip-name', text: loc.name }),
@@ -172,44 +213,145 @@ function masteryBlock(m: LocationMastery): HTMLElement {
   );
 }
 
-function render(): HTMLElement[] {
-  const s = getSave();
+/** The encyclopedia: every water folds, and the one the player fishes starts unfolded. */
+function species(s: Save): HTMLElement[] {
   const st = collectorStats(s);
   const ach = achievements(s);
   const mastery = allMastery(s.dex);
+  const waters = (openWaters ??= new Set([s.location]));
+  const allOpen = waters.size === LOCATIONS.length;
   const out: HTMLElement[] = [
     h(
       'div',
       { class: 'toolbar' },
       h('span', { class: 'muted', text: `Discovered ${st.discovered}/${st.total} species` }),
-      h('div', { class: 'spacer' }),
       h('span', { class: 'badge', text: st.title }),
+      h('div', { class: 'spacer' }),
+      h('button', {
+        class: 'btn btn-sm btn-ghost',
+        text: allOpen ? 'Fold all waters' : 'Unfold all waters',
+        attrs: { type: 'button' },
+        onclick: () => {
+          openWaters = new Set(allOpen ? [] : LOCATIONS.map((l) => l.id));
+          redraw();
+        },
+      }),
     ),
     h('p', { class: 'muted small', text: 'A species stays discovered even after you sell every specimen.' }),
     masteryOverview(mastery),
   ];
   for (const loc of LOCATIONS) {
-    const open = isUnlocked(s, loc);
+    const unlocked = isUnlocked(s, loc);
+    const open = waters.has(loc.id);
     const p = locationProgress(s, loc);
     const a = ach.find((x) => x.id === `loc:${loc.id}`);
     const sp = loc.special ? special(loc.special) : undefined;
+    const m = mastery[loc.id];
+    const bodyId = `${sectionId(loc.id)}-body`;
     out.push(
       h(
         'section',
-        { class: `dex-sec${open ? '' : ' locked'}`, attrs: { id: sectionId(loc.id) } },
+        { class: `dex-sec${unlocked ? '' : ' locked'}${open ? ' open' : ''}`, attrs: { id: sectionId(loc.id) } },
         h(
           'div',
           { class: 'dex-head' },
-          h('h3', null, open ? null : icon('lock', 'Locked'), ` ${loc.name}`),
-          h('span', { class: 'muted small', text: `${p.have}/${p.of}` }),
+          // the heading is the fold's own button; the claim button sits beside it, never inside
+          h(
+            'h3',
+            null,
+            h(
+              'button',
+              {
+                class: 'dex-fold',
+                attrs: { type: 'button', 'aria-expanded': String(open), 'aria-controls': bodyId },
+                onclick: () => {
+                  if (!waters.delete(loc.id)) waters.add(loc.id);
+                  redraw();
+                },
+              },
+              h('span', { class: 'dd-caret', attrs: { 'aria-hidden': 'true' } }),
+              unlocked ? null : icon('lock', 'Locked'),
+              h('span', { text: loc.name }),
+              h('span', { class: 'dex-count', text: `${p.have}/${p.of}` }),
+              h('span', { class: `dex-tier lvl-${m.level}`, text: m.level > 0 ? TIERS[m.level - 1].name : '' }),
+            ),
+          ),
           h('div', { class: 'spacer' }),
           a && a.done && !a.claimed ? claimButton(a.id, a.reward) : h('span', { class: 'muted small', text: a?.claimed ? 'collection reward claimed' : `complete for ${pearl(a?.reward ?? 0)} PEARL` }),
         ),
-        open ? null : h('p', { class: 'warn small', text: unlockText(loc.unlock, s) }),
-        masteryBlock(mastery[loc.id]),
-        h('div', { class: 'grid dex-grid' }, loc.pool.map(([id]) => speciesCard(s, id, false, mastery[loc.id])), sp ? speciesCard(s, sp.speciesId, true, mastery[loc.id]) : null),
+        open
+          ? h(
+              'div',
+              { class: 'dex-body', attrs: { id: bodyId } },
+              unlocked ? null : h('p', { class: 'warn small', text: unlockText(loc.unlock, s) }),
+              masteryBlock(m),
+              h('div', { class: 'grid dex-grid' }, loc.pool.map(([id]) => speciesCard(s, id, false, m)), sp ? speciesCard(s, sp.speciesId, true, m) : null),
+            )
+          : null,
       ),
     );
   }
   return out;
+}
+
+/** The collector's totals, and every achievement with what it pays. */
+function collector(s: Save): HTMLElement[] {
+  const st = collectorStats(s);
+  const tile = (k: string, v: string): HTMLElement => h('div', { class: 'tk-big' }, h('span', { class: 'k', text: k }), h('span', { class: 'v', text: v }));
+  return [
+    h(
+      'section',
+      { class: 'shop-sec' },
+      h('div', { class: 'dex-head' }, h('h3', { text: 'Master Collector' }), h('div', { class: 'spacer' }), h('span', { class: 'badge', text: st.title })),
+      h(
+        'div',
+        { class: 'tk-lo-out' },
+        tile('Species', `${st.discovered}/${st.total}`),
+        tile('Legendary+', `${st.legendary}/${st.legendaryTotal}`),
+        tile('Locations done', `${st.locationsComplete}/${st.locations}`),
+        tile('Fish landed', String(s.stats.catches)),
+      ),
+    ),
+    h(
+      'section',
+      { class: 'shop-sec' },
+      h('h3', { text: 'Achievements' }),
+      achievements(s).map((a) =>
+        h(
+          'div',
+          { class: `shop-row${a.claimed ? ' done' : ''}` },
+          h('div', { class: 'shop-desc' }, h('b', { text: a.title }), h('span', { class: 'muted small', text: `${a.desc} · ${a.have}/${a.goal}` })),
+          h('div', { class: 'shop-act' }, a.claimed ? h('span', { class: 'ok small', text: 'claimed' }) : a.done ? claimButton(a.id, a.reward) : h('span', { class: 'pearl', text: `${pearl(a.reward)} PEARL` })),
+        ),
+      ),
+    ),
+  ];
+}
+
+function render(): HTMLElement[] {
+  const s = getSave();
+  const st = collectorStats(s);
+  const trophies = trophiesOf(s).length;
+  const toClaim = achievements(s).filter((a) => a.done && !a.claimed).length;
+  /** What a section holds, beside its name: read without opening it. */
+  const count: Record<CollectionView, string> = {
+    species: `${st.discovered}/${st.total}`,
+    room: trophies ? String(trophies) : '',
+    special: s.specialsFound.length ? String(s.specialsFound.length) : '',
+    achievements: toClaim ? `${toClaim} to claim` : '',
+  };
+  const nav = h(
+    'div',
+    { class: 'chips dex-nav', attrs: { role: 'tablist', 'aria-label': 'Collection sections' } },
+    VIEWS.map(([k, label]) =>
+      h(
+        'button',
+        { class: `chip${view === k ? ' active' : ''}${k === 'achievements' && toClaim ? ' chip-ready' : ''}`, attrs: { type: 'button', role: 'tab', 'aria-selected': String(view === k) }, onclick: () => openCollection(k) },
+        label,
+        count[k] ? h('span', { class: 'chip-n', text: count[k] }) : null,
+      ),
+    ),
+  );
+  const body = view === 'species' ? species(s) : view === 'room' ? renderRoom(redraw) : view === 'special' ? renderSpecials(redraw) : collector(s);
+  return [nav, h('div', { class: `dex-view dex-view-${view}`, attrs: { role: 'tabpanel' } }, body)];
 }

@@ -39,6 +39,13 @@ read once per drand round, not once per attempt. A hit found that way is put to 
 before anything is sent; a disagreement is reported in the pass's notes and never acted on. Hits are recorded
 lowest attempt first, and an attempt later than the recorded catch is skipped: it could not win.
 
+**A hunt with the landing rule** (it answers `VERSION`; in the source, not on the chain: `SEASON_HUNT.md`, "The
+reel fight and the hunt"). There a hit counts only when the fish of its cast was landed, so before sending
+anything the pass asks the hunt's `landingOf` for every hit: a landed one is recorded as above; one whose fish
+is still on the line waits for a later pass (`fighting` in the report); one whose fish was lost is dropped and
+not looked at again (`slipped`). The keeper never lands a fish for anybody: it has no recording and computes
+none. On the first hunt nothing changes.
+
 **Casts.** The pass reads `Casted` events of the last reel window (5,000 blocks per query), asks the game which of
 those casts are still in the water, and reels in the ones with fewer than `KEEPER_RESCUE_BLOCKS` blocks left. The
 window is asked of the chain: 8,191 where the game is release 004 or later and the block-hash history contract

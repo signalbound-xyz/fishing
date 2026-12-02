@@ -114,6 +114,12 @@ export function achievements(s: Save): Achievement[] {
   return out.map((a) => ({ ...a, done: a.have >= a.goal, claimed: s.claimed.includes(a.id) }));
 }
 
+/** The achievements a change of the save completed: done after it, not done before it. */
+export function newlyAchieved(before: Save, after: Save): Achievement[] {
+  const was = new Set(achievements(before).filter((a) => a.done).map((a) => a.id));
+  return achievements(after).filter((a) => a.done && !was.has(a.id));
+}
+
 export interface CollectorStats {
   discovered: number;
   total: number;
