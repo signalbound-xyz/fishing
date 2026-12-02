@@ -25,7 +25,7 @@
     "live:reel": "vitest run --config vitest.live.config.ts live/reel.live.ts"
   },
   "dependencies": {
-    "@fluent.xyz/connect": "0.8.5",
+    "@fluent.xyz/connect": "0.9.0",
     "@fontsource/ibm-plex-sans": "5.3.0",
     "@fontsource/silkscreen": "5.3.0",
     "@tanstack/react-query": "5.107.1",
