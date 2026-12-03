@@ -34,20 +34,22 @@ const RIM_HI = ['var(--line)', '#d39a6c', '#eef2f6', '#f6dc8c'];
 const inset = (y: number): number => (y <= 10 ? 0 : y === 11 ? 1 : y === 12 ? 2 : y === 13 ? 3 : y === 14 ? 4 : y === 15 ? 6 : 8);
 
 /**
- * `level` is the number of tiers completed, 0–3. A badge with nothing earned is drawn blank, in the panel's own
- * colours, so that the earned ones stand out in a row of eight.
+ * `level` is the number of tiers completed, 0–3. A badge of a water not fished yet is drawn blank, in the panel's
+ * own colours. `started` is a water with progress toward its first tier: it shows its colour already, faded and
+ * without a rim, so that the earned ones still stand out in a row of eight.
  */
-export function masteryBadge(locationId: number, level: number, scale = 2): SVGSVGElement {
+export function masteryBadge(locationId: number, level: number, scale = 2, started = false): SVGSVGElement {
   const look = LOOKS[locationId] ?? LOOKS[0];
   const earned = level > 0;
+  const lit = earned || started;
   const svg = document.createElementNS(NS, 'svg');
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
   svg.setAttribute('width', String(W * scale));
   svg.setAttribute('height', String(H * scale));
   svg.setAttribute('shape-rendering', 'crispEdges');
-  svg.setAttribute('class', `pxi mastery-badge lvl-${level}`);
+  svg.setAttribute('class', `pxi mastery-badge lvl-${level}${lit && !earned ? ' started' : ''}`);
   svg.setAttribute('role', 'img');
-  svg.setAttribute('aria-label', `${LOCATIONS[locationId]?.name ?? 'Water'}: ${level > 0 ? TIERS[level - 1].name : 'no mastery yet'}`);
+  svg.setAttribute('aria-label', `${LOCATIONS[locationId]?.name ?? 'Water'}: ${level > 0 ? TIERS[level - 1].name : started ? 'on the way to Explorer' : 'no mastery yet'}`);
   const rect = (x: number, y: number, w: number, h: number, fill: string): void => {
     if (w <= 0 || h <= 0) return;
     const r = document.createElementNS(NS, 'rect');
@@ -66,9 +68,9 @@ export function masteryBadge(locationId: number, level: number, scale = 2): SVGS
     if (y === 0) continue;
     // one pixel of rim all round, the slanted edges included
     const inn = Math.max(out, inset(y + 1)) + 1;
-    rect(inn, y, W - inn * 2, 1, earned ? (y >= 9 ? look.shade : look.field) : 'var(--panel-3)');
+    rect(inn, y, W - inn * 2, 1, lit ? (y >= 9 ? look.shade : look.field) : 'var(--panel-3)');
   }
-  const ink = earned ? '#fbf7ea' : 'var(--dim)';
+  const ink = lit ? '#fbf7ea' : 'var(--dim)';
   look.glyph.forEach((row, gy) => {
     // runs of pixels become one rect each
     for (let gx = 0; gx < row.length; gx++) {

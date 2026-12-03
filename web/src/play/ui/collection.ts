@@ -141,19 +141,26 @@ function masteryOverview(all: LocationMastery[]): HTMLElement {
       h('h3', { text: 'Water mastery' }),
       h('span', { class: `badge${sum.tiers ? ' badge-on' : ''}`, text: sum.title }),
       h('div', { class: 'spacer' }),
-      h('span', { class: 'muted small', text: `${sum.tiers}/${sum.tiersTotal} tiers` }),
+      h('span', {
+        class: 'muted small',
+        text: `${sum.tiers}/${sum.tiersTotal} tiers`,
+        title: `Explorer in ${sum.explorer}, Experienced Angler in ${sum.angler}, Master in ${sum.master} of ${sum.locations} waters.\nEvery fish you have ever landed counts, the sold ones too. A badge only: no XP, PEARL or energy.`,
+      }),
     ),
     h(
       'div',
       { class: 'mastery-row' },
       all.map((m) => {
         const loc = LOCATIONS[m.locationId];
-        const tier = m.level > 0 ? TIERS[m.level - 1].name : 'not started';
+        // a water with fish landed but no tier yet is on its way, not "not started"
+        const started = m.level === 0 && m.progress > 0;
+        const tier = m.level > 0 ? TIERS[m.level - 1].name : started ? null : 'not started';
+        const next = m.current ? `${percent(m.progress, false)}% of ${TIERS[m.level].name}` : null;
         return h(
           'button',
           {
-            class: `mastery-chip lvl-${m.level}`,
-            title: `${loc.name}: ${tier}${m.current ? ` · ${percent(m.progress, false)}% of ${TIERS[m.level].name}` : ''}`,
+            class: `mastery-chip lvl-${m.level}${started ? ' started' : ''}`,
+            title: `${loc.name}: ${[tier, next].filter(Boolean).join(' · ')}`,
             attrs: { type: 'button' },
             onclick: () => {
               openWaters?.add(loc.id);
@@ -161,16 +168,10 @@ function masteryOverview(all: LocationMastery[]): HTMLElement {
               document.getElementById(sectionId(loc.id))?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
             },
           },
-          masteryBadge(loc.id, m.level, 2),
+          masteryBadge(loc.id, m.level, 2, started),
           h('span', { class: 'mastery-chip-name', text: loc.name }),
         );
       }),
-    ),
-    h(
-      'p',
-      { class: 'muted small' },
-      `Explorer in ${sum.explorer}, Experienced Angler in ${sum.angler}, Master in ${sum.master} of ${sum.locations} waters. `,
-      'Mastery is read from this encyclopedia, so every fish you have ever landed counts, the sold ones too. It is a badge: no XP, PEARL or energy comes with it.',
     ),
   );
 }
@@ -182,7 +183,7 @@ function masteryBlock(m: LocationMastery): HTMLElement {
   return h(
     'div',
     { class: `mastery lvl-${m.level}` },
-    masteryBadge(m.locationId, m.level, 3),
+    masteryBadge(m.locationId, m.level, 3, m.level === 0 && m.progress > 0),
     h(
       'div',
       { class: 'mastery-body' },

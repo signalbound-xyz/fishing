@@ -1994,9 +1994,6 @@ div.item {
   background: var(--panel-2);
   box-shadow: var(--px-border);
 }
-.mastery-sum p {
-  margin: 0;
-}
 .mastery-sum-head {
   display: flex;
   align-items: center;
@@ -2035,7 +2032,8 @@ div.item {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
-.mastery-chip:not(.lvl-0) {
+.mastery-chip:not(.lvl-0),
+.mastery-chip.started {
   color: var(--text-2);
 }
 .mastery-chip.lvl-3 {
@@ -2046,6 +2044,10 @@ div.item {
 }
 .mastery-badge {
   flex: none;
+}
+/* fish landed there, no tier yet: the water's colour, faded */
+.mastery-badge.started {
+  opacity: 0.6;
 }
 .mastery {
   display: flex;
