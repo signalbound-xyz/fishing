@@ -122,6 +122,14 @@ buy tackle → rarer fish, new waters.
   without a wallet. A change is a transaction of the account; there is no server and nothing to configure. Three
   cosmetic room designs follow achievements. The contract, what is public, how a room is read, link previews and
   deployment: [TROPHY_ROOM.md](TROPHY_ROOM.md).
+- **Sound**: casting, the float landing, a bite, the hook, the reel and the line under load, a snapped line, a
+  fish gone on a slack one, a catch (richer for a Legendary or Mythic fish), a Season Hunt win that has become
+  final. The sounds follow the game's own events (the scene's phases, the fight's needle), never a timer of their
+  own, and are presentation only: nothing in the game waits for them. The speaker beside the time-of-day switch
+  (the game's header and the landing page) mutes; the button next to it opens the volume and the optional pond
+  ambience (off by default). The setting is one for the site, kept in the browser (`fishing.sound`). Nothing is
+  heard, and no audio context is made, before the visitor's first click or key press. Code: `src/audio/`; the
+  files, how they are made and their license: [public/sfx/README.md](public/sfx/README.md).
 - Numbers and the reasoning behind them: [BALANCE.md](BALANCE.md). The audit of the current balance, the
   experiments with other numbers and the endgame proposal: [BALANCE_REVIEW.md](BALANCE_REVIEW.md), on top of the
   generated tables in [BALANCE_AUDIT.md](BALANCE_AUDIT.md).
@@ -162,6 +170,7 @@ nothing in the browser decides a catch, a balance or an unlock; the only client-
 | `pnpm sim:hunt` | plays Season Hunt seasons for crowds of 10 to 10,000 model anglers, writes the tables in `SEASON_HUNT_BALANCE.md` |
 | `pnpm sim:reel` | compares the contracts before and after the reel judge (a lost fight is a retry / a lost fish) for three model players, writes `REEL_BALANCE.md` (about a minute) |
 | `pnpm sim:week` | works out and plays the three hunts of the repository's week file for the same crowds, writes the weekly tables in `SEASON_HUNT_BALANCE.md` |
+| `pnpm sfx` | synthesises the sound effects into `public/sfx/` (deterministic; needs `afconvert`, macOS) |
 | `pnpm keeper` | the operator's keeper from a terminal: `--dry-run` looks and sends nothing, `--watch` repeats, `--drain` reels in every cast in the water ([KEEPER.md](KEEPER.md)) |
 | `pnpm live:read` | asks the live network, reading only: the block-hash history the long reel window relies on, the deployed lens in the shape this build decodes, the deployed reel judge against the page's own fight (which fight a cast gets, what 240 recordings come to, the gas of the longest replay), the keeper's dry run |
 | `pnpm live:reel` | the reel fight end to end on a local chain (anvil): the page's own code against a fresh deployment; see "The reel fight end to end" below |
@@ -406,6 +415,7 @@ sim/daily.ts           a model player fishing a day's three challenges; sim/dail
 src/ui/tooltip.ts      hints that appear at once (data-tip), in place of the browser's slow title tooltip
 src/tx.ts, errors.ts   simulate → send through Fluent Connect → receipt, readable revert messages
 src/scene.ts           canvas water animation (both modes)
+src/audio/            sound: settings, the Web Audio engine, which sound goes with which moment
 src/fluent.tsx         Fluent Connect widget (React island)
 scripts/sync-abi.mjs   generates src/generated/* from ../contracts/out and ../deployments
 ```

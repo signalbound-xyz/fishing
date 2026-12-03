@@ -57,6 +57,7 @@ import {
 import { canEnter, isUnlocked, newlyAchieved, purchaseState, unlockText } from '../../game/progress';
 import { TIPS, coachMemory, coachSig, retireTips, skipTips, tipFor, type CoachStep } from '../coach';
 import { RARITY_CLASS } from '../../i18n';
+import { reelSound, sceneCues } from '../../audio';
 import { WaterScene } from '../../scene';
 import { emit, state } from '../../store';
 import { lureById, rodById } from '../../tackle/catalog';
@@ -112,6 +113,8 @@ export function initPond(sceneHost: HTMLElement, controlsHost: HTMLElement): () 
   coachEl = h('div', { class: 'coach-scene hidden', attrs: { role: 'status' } });
   sceneHost.append(canvas, statusEl, coachEl, lockEl, hookBtn, landBtn, reelEl, overlayEl);
   scene = new WaterScene(canvas);
+  // sound follows what the scene is told: a real cast, a real bite, a settled catch (audio/cues.ts)
+  scene.onCue = sceneCues();
 
   sceneHost.addEventListener('pointerdown', (e) => {
     if (phase === 'reeling') {
@@ -173,6 +176,8 @@ function setPhase(p: Phase): void {
   if (phase === 'bite' && p !== 'bite') retireTips('hook');
   if (phase === 'reeling' && p !== 'reeling') retireTips('reel');
   if (p === 'casting') retireTips('water', 'tackle', 'cast');
+  // the reel is heard only while there is a fight to reel in
+  if (p !== 'reeling') reelSound.stop();
   phase = p;
   paintCoach();
   hookBtn.classList.toggle('hidden', p !== 'bite');
@@ -234,6 +239,8 @@ function trackChainBite(ok: boolean, loc: number): void {
   biteTracked = nonce;
   track({ e: 'bite', ok, loc });
 }
+/** Legendary and Mythic fish are landed to a richer sound. */
+const isRare = (speciesId: number): boolean => (SPECIES[speciesId]?.rarity ?? 0) >= 4;
 const hookedRarity = (hk: Hooked) => (hk.prize ? BLEND_PRIZE.fightRarity : SPECIES[hk.speciesId].rarity);
 const difficultyNow = (): Difficulty => difficultyOf(hookedRarity(hooked!), LOCATIONS[ticket!.locationId].tier);
 /** A lure with catch makes fish find it sooner. */
@@ -341,7 +348,7 @@ function haulPrize(): void {
   if (CHAIN) return void settleOnChain();
   const amount = hk.prize;
   const ok = act((s) => landPrize(s, hk), (x) => x) !== undefined;
-  scene.setPhase('caught');
+  scene.setPhase('caught', ok ? 'rare' : undefined);
   finish();
   if (ok) {
     phase = 'result';
@@ -593,7 +600,7 @@ async function settleOnChain(): Promise<void> {
     return;
   }
   const note = fightNote();
-  scene.setPhase('caught');
+  scene.setPhase('caught', out.kind === 'bottle' || isRare(out.speciesId) ? 'rare' : undefined);
   finish();
   phase = 'result';
   if (out.kind === 'bottle') return showPrize(out.amount);
@@ -778,6 +785,7 @@ function startReel(p: ReelParams, headStart: number, d: Difficulty): void {
     last = now;
     reel = reelStep(reel, holding, dt, reelP, Math.random);
     paintReel();
+    if (reel.result === 'fighting') reelSound.update({ holding, tension: reel.tension, danger: bandOf(reel.tension, reelP) === 'red', surge: reel.mood === 'pull' });
     if (reel.result === 'fighting') requestAnimationFrame(frame);
     else endReel(reel);
   };
@@ -812,6 +820,7 @@ function paintReel(): void {
 
 /** The end of a fight in the older flow: a replay of a settled catch, or one try of several at a fish that cannot be lost. */
 function endReel(r: ReelState): void {
+  reelSound.stop();
   if (fight) fight.accuracy = accuracy(r);
   track({
     e: 'fight',
@@ -942,6 +951,8 @@ function startFight(plan: CastFight): void {
       acc -= TICK_MS;
     }
     paintFight();
+    // told once a frame where the fight stands, after the ticks: it only listens (audio/cues.ts)
+    if (fs.result === 'fighting') reelSound.update({ holding, tension: fs.tension / U, danger: fightBand(fs.tension, fp) === 'red', surge: fs.mood === JERK });
     if (fs.result === 'fighting' && recording.length < MAX_TICKS) requestAnimationFrame(frame);
     else endFight();
   };
@@ -982,7 +993,8 @@ function playLoss(lost: Lost, then: () => void): void {
   reelEl.classList.add('lost', lost);
   promptEl.textContent = lost === 'snapped' ? 'The line snapped!' : 'It swam away!';
   promptEl.className = 'reel-prompt bad';
-  scene.setPhase('missed');
+  // the scene is told which loss it was: a snapped line and a fish gone on a slack one do not sound alike
+  scene.setPhase('missed', lost);
   timer = setTimeout(then, LOSS_MS);
 }
 
@@ -996,6 +1008,7 @@ function endFight(): void {
   const s = fs;
   if (!s || !fp) return;
   holding = false;
+  reelSound.stop();
   const landed = s.result === 'landed';
   // a fight that ran its full minute without an end is a fish that was never brought in
   const lost: Lost = s.result === 'snapped' ? 'snapped' : 'slack';
@@ -1037,7 +1050,7 @@ function endFight(): void {
   commit(landing.save);
   trackLanding(landing);
   const note = fightNote();
-  scene.setPhase('caught');
+  scene.setPhase('caught', isRare(landing.fish.speciesId) ? 'rare' : undefined);
   finish();
   phase = 'result';
   showCatch(landing, note);

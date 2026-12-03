@@ -8,6 +8,16 @@ import { timeOfDay, type TimeOfDay } from './daytime';
 
 export type Phase = 'idle' | 'casting' | 'waiting' | 'bite' | 'reeling' | 'caught' | 'missed';
 
+/**
+ * A moment of the scene worth a sound: a phase began (`how` is what the game said of it: a rare catch, a line that
+ * snapped), or the float of a cast touched the water (`landed`). The scene itself is silent (audio/cues.ts).
+ */
+export interface SceneCue {
+  to: Phase | 'landed';
+  from: Phase;
+  how?: string;
+}
+
 interface Particle {
   x: number;
   y: number;
@@ -434,6 +444,10 @@ export class WaterScene {
   private phaseAt = performance.now();
   /** Where the bobber was when the phase began: a fish leaves the water where it was reeled to, not where it bit. */
   private from = { x: 0, y: 0 };
+  /** Told of every moment worth a sound. */
+  onCue: ((cue: SceneCue) => void) | null = null;
+  /** The float of this cast has touched the water (true when no cast is in the air). */
+  private floatDown = true;
   /** When the catch on the line turned out to be the bottle (0 = it is a fish). */
   private prizeAt = 0;
   private particles: Particle[] = [];
@@ -483,16 +497,30 @@ export class WaterScene {
     return this.phase;
   }
 
-  setPhase(p: Phase): void {
+  /** `how` says how the phase came about, for whoever listens (`onCue`); the picture does not depend on it. */
+  setPhase(p: Phase, how?: string): void {
     if (p === this.phase) return;
     const now = performance.now();
     const b = this.bobberPos(now);
+    const from = this.phase;
     this.phase = p;
     this.phaseAt = now;
     this.from = { x: b.x, y: b.y };
+    // a float still in the air when the wait begins comes down with it; a cast that was called off never lands
+    if (from === 'casting' && !this.floatDown && (p === 'waiting' || p === 'bite')) this.cue({ to: 'landed', from });
+    this.floatDown = p !== 'casting';
+    this.cue({ to: p, from, how });
     if (p === 'caught') this.splash(b.x, b.y, 44, 1.25);
     if (p === 'missed') this.splash(b.x, b.y, 16, 0.75);
     if (p === 'bite') this.splash(b.x, b.y, 9, 0.5);
+  }
+
+  private cue(c: SceneCue): void {
+    try {
+      this.onCue?.(c);
+    } catch {
+      // a listener's trouble is not the scene's
+    }
   }
 
   /** The thing just landed is the bottle: it hangs on the line instead of a fish, in a splash of gold. */
@@ -1074,6 +1102,10 @@ export class WaterScene {
 
     // ripples around the bobber
     const b = this.bobberPos(now);
+    if (this.phase === 'casting' && !this.floatDown && b.inWater) {
+      this.floatDown = true;
+      this.cue({ to: 'landed', from: 'casting' });
+    }
     if (b.inWater && now - this.lastRipple > (this.phase === 'bite' ? 650 : 1500)) {
       this.ripples.push({ x: b.x, y: b.y + 1, r: 1, life: this.phase === 'bite' ? 1 : 0.7 });
       this.lastRipple = now;

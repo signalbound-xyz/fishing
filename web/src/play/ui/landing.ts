@@ -8,6 +8,7 @@
  * is on the hook at its end. Nothing here belongs to a player, so it needs no sign-in and waits for none.
  */
 import { LOCATIONS, SPECIES } from '../../game/content';
+import { sceneCues } from '../../audio';
 import { WaterScene, type Phase } from '../../scene';
 import { h, icon, mount, sigOf } from '../../ui/dom';
 import { fishSprite } from '../fishSprite';
@@ -15,6 +16,7 @@ import { HUNT_DEPLOYED, hunts, statusNow } from '../hunt';
 import { CHAIN } from '../ops';
 import { onTimeChange } from '../../daytime';
 import { rarityTag } from './fmt';
+import { onSoundControl, soundControl } from './soundControl';
 import { timeSwitch } from './timeSwitch';
 
 /** The landing is the address with no page in it; the pond is `#/`. */
@@ -96,7 +98,12 @@ function stage(): { el: HTMLElement; wake: () => void } {
 
   const wake = (): void => {
     // the scene is made when the landing is first looked at: a page opened by its own address never pays for it
-    scene ??= new WaterScene(canvas);
+    if (!scene) {
+      scene = new WaterScene(canvas);
+      // the cast shown here is a demonstration: it is heard, quietly, only by a visitor who has touched the page
+      // with the sound on (a browser allows nothing sooner), and only while the scene is in front of them
+      scene.onCue = sceneCues(0.5, () => window.scrollY < window.innerHeight * 0.6);
+    }
     if (still) {
       where.textContent = LOCATIONS[0].name;
       what.textContent = DEMO[2].text;
@@ -226,9 +233,13 @@ export function initLanding(host: HTMLElement, connect: ((page: string) => void)
       h('span', { class: 'ld-note', text: CHAIN ? 'Runs on Fluent Testnet · sign in with a Fluent ID or your wallet' : 'Local game · no wallet needed' }),
     ),
   );
-  // the same switch as in the game's header: the scene and the page below follow it at once
-  const time = h('div', { class: 'ld-time' }, timeSwitch());
-  onTimeChange(() => time.replaceChildren(timeSwitch()));
+  // the same switches as in the game's header: the scene and the page below follow the light at once, and the
+  // sound is one setting for the whole site
+  const time = h('div', { class: 'ld-time' });
+  const tools = (): void => time.replaceChildren(timeSwitch(), soundControl('landing'));
+  tools();
+  onTimeChange(tools);
+  onSoundControl(tools);
   top.append(time);
   const below = h('div', { class: 'ld-below' });
   host.append(top, below);

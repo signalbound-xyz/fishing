@@ -146,6 +146,10 @@ const ICONS: Record<string, [number, number, string]> = {
   day: [9, 9, '4,0,1,1,#e3a92b;4,8,1,1,#e3a92b;0,4,1,1,#e3a92b;8,4,1,1,#e3a92b;1,1,1,1,#e3a92b;7,1,1,1,#e3a92b;1,7,1,1,#e3a92b;7,7,1,1,#e3a92b;3,2,3,1,#f0bd3a;2,3,5,3,#f0bd3a;3,6,3,1,#f0bd3a'],
   evening: [9, 9, '3,3,3,1,#e2703f;2,4,5,2,#e2703f;0,6,9,1,--muted;1,8,3,1,#e2703f;5,8,3,1,#e2703f'],
   night: [9, 9, '3,0,3,1,--text-2;2,1,2,1,--text-2;1,2,2,5,--text-2;2,7,2,1,--text-2;3,8,3,1,--text-2;6,7,1,1,--text-2;7,1,1,1,--dim;6,3,1,1,--dim'],
+  // sound (9×9): a speaker with two waves, and a speaker crossed out
+  'volume-2': [9, 9, '0,3,2,3,--text-2;2,2,1,5,--text-2;3,1,1,7,--text-2;5,3,1,3,--accent-hi;6,1,1,1,--accent-hi;7,2,1,5,--accent-hi;6,7,1,1,--accent-hi'],
+  'volume-x': [9, 9, '0,3,2,3,--muted;2,2,1,5,--muted;3,1,1,7,--muted;5,3,1,1,--danger-hi;7,3,1,1,--danger-hi;6,4,1,1,--danger-hi;5,5,1,1,--danger-hi;7,5,1,1,--danger-hi'],
+  caret: [5, 3, '0,0,5,1,--muted;1,1,3,1,--muted;2,2,1,1,--muted'],
 };
 
 export function icon(name: keyof typeof ICONS, label?: string): SVGSVGElement {

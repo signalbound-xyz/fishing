@@ -7,6 +7,8 @@ import { initTackle } from '../tackle/page';
 import { h } from '../ui/dom';
 import { toast } from '../ui/toast';
 import { initCollection, openCollection, type CollectionView } from './ui/collection';
+import { audio, pondAmbience } from '../audio';
+import { hearHuntWins } from './winSound';
 import { anglerTitle, atAngler, initAngler, refreshAngler } from './ui/angler';
 import { initCup, tickCup } from './ui/cup';
 import { initHunt, tickHunt } from './ui/hunt';
@@ -185,6 +187,8 @@ function route(): void {
   document.body.classList.toggle('at-landing', landing);
   pondEl.classList.toggle('hidden', landing || tackle || cup || hunt || stats || profile || angler);
   anglerEl.classList.toggle('hidden', !angler);
+  // the water is heard only at the pond (and only by a player who asked for it)
+  pondAmbience.want(!pondEl.classList.contains('hidden'));
   statsEl.classList.toggle('hidden', !stats);
   profileEl.classList.toggle('hidden', !profile);
   // the history by water is read from the chain only while its page is open
@@ -272,6 +276,7 @@ subscribe(() => {
     window.scrollTo(0, 0);
   }
   renders.forEach((r) => r());
+  hearHuntWins();
 });
 route();
 setInterval(() => {
@@ -285,6 +290,8 @@ setInterval(() => {
 }, 1000);
 
 initRoomSync();
+// a win that became final while the page was silent is heard at the player's next touch
+audio.subscribe(hearHuntWins);
 
 if (CHAIN) {
   void refreshStandings();

@@ -49,6 +49,9 @@ a.brand {
   z-index: 2;
   top: 16px;
   right: 16px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 /* the sky behind the words is evened out, so they read over the moon, the stars and the tree line alike */
 .ld-over::before {

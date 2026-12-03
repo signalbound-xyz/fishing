@@ -11,6 +11,7 @@
     "check:api": "node scripts/build-api.mjs --check",
     "api:dev": "node scripts/serve-api.mjs",
     "keeper": "node scripts/keeper.mjs",
+    "sfx": "node scripts/make-sfx.mjs",
     "preview": "vite preview --port 4173",
     "typecheck": "tsc --noEmit",
     "test": "vitest run && node scripts/build-api.mjs --check",

@@ -3945,3 +3945,116 @@ button.link {
     animation: none;
   }
 }
+
+/* ============================================================ sound control (header, landing) */
+.header-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.sound-btn.off {
+  color: var(--dim);
+}
+.sound-more {
+  min-width: 18px;
+  padding: 0 4px;
+}
+.sound-more .pxi {
+  width: 10px;
+  height: 6px;
+}
+.sound-btn:focus-visible,
+.sound-more:focus-visible,
+.sound-range:focus-visible {
+  outline: 2px solid var(--accent-hi);
+  outline-offset: 1px;
+}
+/* one panel for the page, placed under the control that opened it (soundControl.ts) */
+.sound-pop {
+  position: fixed;
+  z-index: 60;
+  display: grid;
+  gap: 10px;
+  width: min(236px, calc(100vw - 16px));
+  padding: 12px;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 0 0 2px var(--line), 0 4px 0 2px var(--bg-deep);
+}
+.sound-row {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 8px;
+  font: 500 12px/1.2 var(--font-body);
+}
+.sound-k {
+  color: var(--text-2);
+  font-weight: 600;
+}
+.sound-value {
+  min-width: 34px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent-hi);
+}
+.sound-pop.muted-now .sound-value {
+  color: var(--muted);
+}
+.sound-amb {
+  grid-template-columns: auto auto 1fr;
+  cursor: pointer;
+}
+.sound-amb input {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.sound-hint {
+  color: var(--muted);
+  text-align: right;
+}
+.sound-range {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 22px;
+  margin: 0;
+  background: none;
+  cursor: pointer;
+}
+.sound-range::-webkit-slider-runnable-track {
+  height: 6px;
+  background: var(--bg-deep);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.sound-range::-moz-range-track {
+  height: 6px;
+  background: var(--bg-deep);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.sound-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 10px;
+  height: 18px;
+  margin-top: -6px;
+  border: 0;
+  border-radius: 0;
+  background: var(--accent);
+  box-shadow: inset 0 -2px 0 var(--bg-deep), 0 0 0 1px var(--bg-deep);
+}
+.sound-range::-moz-range-thumb {
+  width: 10px;
+  height: 18px;
+  border: 0;
+  border-radius: 0;
+  background: var(--accent);
+  box-shadow: inset 0 -2px 0 var(--bg-deep), 0 0 0 1px var(--bg-deep);
+}
+.sound-pop.muted-now .sound-range::-webkit-slider-thumb {
+  background: var(--muted);
+}
+.sound-pop.muted-now .sound-range::-moz-range-thumb {
+  background: var(--muted);
+}

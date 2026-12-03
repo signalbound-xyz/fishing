@@ -12,6 +12,7 @@ import { PULL, MAX_TICKS, TICK_MS, U, WARN, fightBand, fightParams, fightStart, 
 import { openFluentConnect } from '../../fluent';
 import { blankBtn, playerWaits } from './skeleton';
 import { RARITY_CLASS } from '../../i18n';
+import { sceneCues } from '../../audio';
 import { WaterScene } from '../../scene';
 import { emit, state } from '../../store';
 import { LURES, RODS } from '../../tackle/catalog';
@@ -81,6 +82,7 @@ export function initCup(root: HTMLElement): () => void {
   reelEl = h('div', { class: 'reel hidden' });
   sceneHost.append(canvas, statusEl, hookBtn, sendBtn, reelEl, overlayEl);
   scene = new WaterScene(canvas);
+  scene.onCue = sceneCues();
 
   sceneHost.addEventListener('pointerdown', (e) => {
     if (phase === 'fighting') {

@@ -15,6 +15,7 @@ import { CHAIN, ops, playerRead } from '../ops';
 import { getSave, rev } from '../state';
 import { pearl } from './fmt';
 import { levelShow } from './levelup';
+import { soundControl, soundSig } from './soundControl';
 import { timeSwitch } from './timeSwitch';
 
 let regenEl: HTMLElement | null = null;
@@ -103,7 +104,7 @@ export function initLocalHeader(host: HTMLElement, on: HeaderHandlers): () => vo
   if (loading(bootAt)) setTimeout(emit, RESTORE_WAIT_MS + 50);
   return mount(
     host,
-    () => sigOf(rev(), energyNow(getSave(), Date.now()), state.wallet?.address, state.fluentStatus, location.hash, refilling, timeSetting(), timeOfDay(), levelShow(Date.now()) !== null, loading(Date.now())),
+    () => sigOf(rev(), energyNow(getSave(), Date.now()), state.wallet?.address, state.fluentStatus, location.hash, refilling, timeSetting(), timeOfDay(), soundSig(), levelShow(Date.now()) !== null, loading(Date.now())),
     () => render(on),
   );
 }
@@ -202,7 +203,8 @@ function render(on: HeaderHandlers): HTMLElement[] {
       h('span', { class: 'wordmark' }, h('span', { class: 'wm-top', text: 'Onchain' }), h('span', { class: 'wm-main', text: 'Fishing' })),
     ),
     h('nav', { class: 'topnav', attrs: { 'aria-label': 'Pages' } }, link('pond', 'Pond', '#/'), link('hunt', 'Season Hunt', '#/hunt'), link('tackle', 'Tackle', '#/tackle'), link('profile', 'Stats', '#/profile')),
-    timeSwitch(),
+    // the light and the sound of the game, side by side
+    h('div', { class: 'header-tools' }, timeSwitch(), soundControl('header')),
   ];
   if (wait) return [...head, loadingStats(on, shape ?? DEFAULT_SHAPE)];
   // on the contracts the numbers belong to an account: with nobody signed in there is nothing to show but the way in
