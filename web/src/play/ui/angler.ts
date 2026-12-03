@@ -12,7 +12,8 @@ import { ALL, TROPHY_PAGE, pageOf, type TrophySort } from '../../game/favorites'
 import { designOf, parseAddress, roomRecord, type PublicRoom } from '../../game/room';
 import { RARITY_NAMES } from '../../i18n';
 import { state } from '../../store';
-import { fmtWeight, h, icon, mount, shortAddr, sigOf } from '../../ui/dom';
+import { fmtWeight, h, icon, mount, sigOf } from '../../ui/dom';
+import { accountName, nameSig } from './accountLink';
 import { dropdown } from '../../ui/dropdown';
 import { toast } from '../../ui/toast';
 import { readPublicRoom, roomLink, type PublicAnswer } from '../room';
@@ -143,7 +144,7 @@ function header(address: string, room: PublicRoom, list: Trophy[]): HTMLElement 
       'div',
       { class: 'ang-who' },
       h('span', { class: 'ang-kicker', text: mine ? 'Your public Trophy Room' : 'Trophy Room of' }),
-      h('h1', { class: 'ang-addr', title: address, text: shortAddr(address) }),
+      h('h1', { class: 'ang-addr', title: address, text: accountName(address) }),
       h(
         'div',
         { class: 'ang-actions' },
@@ -218,7 +219,7 @@ function body(): (HTMLElement | null)[] {
   const address = anglerInHash();
   if (!address) return [nav(), notice('That is not an angler’s address', 'A Trophy Room is found by its owner’s wallet address: 0x and forty characters. Check the link you followed.')];
   const answer = loaded.for === address ? loaded.answer : null;
-  if (!answer) return [nav(), h('section', { class: 'card ang-notice', attrs: { 'aria-busy': 'true' } }, h('h1', { text: shortAddr(address) }), h('p', { class: 'muted', text: 'Opening the Trophy Room…' }))];
+  if (!answer) return [nav(), h('section', { class: 'card ang-notice', attrs: { 'aria-busy': 'true' } }, h('h1', { text: accountName(address) }), h('p', { class: 'muted', text: 'Opening the Trophy Room…' }))];
   const mine = state.wallet?.address.toLowerCase() === address;
   const manage = h('a', { class: 'btn btn-primary', text: 'Open My Trophy Room', attrs: { href: '#/' }, onclick: manageMine });
   switch (answer.state) {
@@ -227,7 +228,7 @@ function body(): (HTMLElement | null)[] {
         nav(),
         mine
           ? notice('Your Trophy Room is private', 'Nobody else can see it. Publish it from My Trophy Room and this link will show the fish you saved.', manage)
-          : notice(`${shortAddr(address)} has no public Trophy Room`, 'This angler has not published a room, or has taken it down. Fish are only shown when their owner chooses to show them.'),
+          : notice(`${accountName(address)} has no public Trophy Room`, 'This angler has not published a room, or has taken it down. Fish are only shown when their owner chooses to show them.'),
       ];
     case 'unavailable':
       return [nav(), notice('Trophy Rooms are not on this network yet', 'Public rooms live in a contract that is not deployed here. Trophies saved in the game stay with their owners.')];
@@ -243,14 +244,14 @@ function body(): (HTMLElement | null)[] {
 /** The title of the browser tab while a room is open. */
 export function anglerTitle(): string {
   const address = anglerInHash();
-  return address ? `${shortAddr(address)} · Trophy Room · Onchain Fishing` : 'Trophy Room · Onchain Fishing';
+  return address ? `${accountName(address)} · Trophy Room · Onchain Fishing` : 'Trophy Room · Onchain Fishing';
 }
 
 export function initAngler(host: HTMLElement, guest: () => boolean): () => void {
   isGuest = guest;
   redraw = mount(
     host,
-    () => sigOf(location.hash, loaded.for, loaded.answer, ui, copied, state.wallet?.address, isGuest()),
+    () => sigOf(location.hash, loaded.for, loaded.answer, ui, copied, state.wallet?.address, isGuest(), nameSig()),
     () => body(),
   );
   let open = false;

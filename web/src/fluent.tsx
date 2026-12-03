@@ -26,6 +26,8 @@ export interface FluentAccountState {
   address?: Address;
   /** "smart" for a Fluent ID, "eoa" for an External wallet connected through the widget. */
   kind?: 'smart' | 'eoa';
+  /** The handle of the X account linked to the signed-in person, without the @; absent when there is none. */
+  xHandle?: string;
 }
 
 const APP_ID: string | undefined = import.meta.env.VITE_FLUENT_APP_ID;
@@ -67,7 +69,7 @@ function normStatus(s: string): FluentAccountState['status'] {
 
 function Bridge({ onChange }: { onChange: (s: FluentAccountState) => void }) {
   const ctx = useFluentWidget();
-  const { status, widget, openConnect, openAccount, disconnect } = ctx;
+  const { status, widget, openConnect, openAccount, disconnect, userXHandle } = ctx;
   const address = widget.account.address as Address | undefined;
   const kind = widget.account.type === 'smart' || widget.account.type === 'eoa' ? widget.account.type : undefined;
 
@@ -87,8 +89,8 @@ function Bridge({ onChange }: { onChange: (s: FluentAccountState) => void }) {
 
   useEffect(() => {
     const st = normStatus(status);
-    onChange({ status: st, address: st === 'connected' ? address : undefined, kind });
-  }, [status, address, kind, onChange]);
+    onChange({ status: st, address: st === 'connected' ? address : undefined, kind, xHandle: st === 'connected' ? userXHandle : undefined });
+  }, [status, address, kind, userXHandle, onChange]);
   return null;
 }
 

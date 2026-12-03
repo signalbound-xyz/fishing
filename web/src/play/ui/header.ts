@@ -8,7 +8,8 @@ import { TUNING } from '../../game/content';
 import { levelOf, xpForLevel } from '../../game/economy';
 import { timeOfDay, timeSetting } from '../../daytime';
 import { emit, state } from '../../store';
-import { fmtCountdown, h, icon, mount, segBar, shortAddr, sigOf } from '../../ui/dom';
+import { fmtCountdown, h, icon, mount, segBar, sigOf } from '../../ui/dom';
+import { accountName, nameSig } from './accountLink';
 import { confirmDialog } from '../../ui/confirm';
 import { fluentButton, type HeaderHandlers } from '../../ui/header';
 import { CHAIN, ops, playerRead } from '../ops';
@@ -104,7 +105,7 @@ export function initLocalHeader(host: HTMLElement, on: HeaderHandlers): () => vo
   if (loading(bootAt)) setTimeout(emit, RESTORE_WAIT_MS + 50);
   return mount(
     host,
-    () => sigOf(rev(), energyNow(getSave(), Date.now()), state.wallet?.address, state.fluentStatus, location.hash, refilling, timeSetting(), timeOfDay(), soundSig(), levelShow(Date.now()) !== null, loading(Date.now())),
+    () => sigOf(rev(), energyNow(getSave(), Date.now()), state.wallet?.address, state.fluentStatus, location.hash, refilling, timeSetting(), timeOfDay(), soundSig(), levelShow(Date.now()) !== null, loading(Date.now()), nameSig()),
     () => render(on),
   );
 }
@@ -170,7 +171,7 @@ function who(on: HeaderHandlers): HTMLElement {
   return h(
     'div',
     { class: 'stat who' },
-    h('span', { class: 'addr', text: shortAddr(w.address), title: `${w.address} — open account`, onclick: on.openAccount }),
+    h('span', { class: 'addr', text: accountName(w.address), title: `${w.address} — open account`, onclick: on.openAccount }),
     h('button', { class: 'btn btn-ghost btn-sm', text: 'Log out', onclick: on.disconnect }),
   );
 }

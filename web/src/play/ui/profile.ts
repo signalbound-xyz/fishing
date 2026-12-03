@@ -20,7 +20,8 @@ import type { Save } from '../../game/types';
 import { openFluentConnect } from '../../fluent';
 import { RARITY_CLASS, RARITY_NAMES } from '../../i18n';
 import { emit, state } from '../../store';
-import { fmtWeight, h, icon, mount, segBar, shortAddr, sigOf } from '../../ui/dom';
+import { fmtWeight, h, icon, mount, segBar, sigOf } from '../../ui/dom';
+import { accountName, nameSig } from './accountLink';
 import { blank, blankBox, whilePlayerLoads } from './skeleton';
 import { careerView, type CareerView } from '../career';
 import { dailyView } from '../daily';
@@ -47,7 +48,7 @@ export function initProfile(host: HTMLElement): () => void {
       if (location.hash !== '#/profile') return 'closed';
       const c = careerView();
       const d = dailyView();
-      return sigOf(rev(), state.wallet?.address, playerRead(), c.status, c.stale, Math.round(c.progress * 100), c.counted, c.gap, c.pending, d.status, d.streak, d.streakOpen, [...open], speciesOpen, weekSig());
+      return sigOf(rev(), state.wallet?.address, playerRead(), c.status, c.stale, Math.round(c.progress * 100), c.counted, c.gap, c.pending, d.status, d.streak, d.streakOpen, [...open], speciesOpen, weekSig(), nameSig());
     },
     render,
     // the sign-in is being restored or the account is being read: neither "sign in" nor an empty career
@@ -364,7 +365,7 @@ function render(): HTMLElement[] {
     'div',
     { class: 'pf-head' },
     h('h2', { text: 'My Stats' }),
-    h('span', { class: 'muted', text: CHAIN ? (w ? `${shortAddr(w.address)} · your fishing career on chain` : 'Your fishing career on chain') : 'Your fishing career in the local game' }),
+    h('span', { class: 'muted', text: CHAIN ? (w ? `${accountName(w.address)} · your fishing career on chain` : 'Your fishing career on chain') : 'Your fishing career in the local game' }),
   );
   if (CHAIN && !w) {
     return [

@@ -7,8 +7,8 @@
 import { SPECIES } from '../../game/content';
 import { COUNTED_CATCHES, standings, weekEnd, weekId, weekStart, weekTotal } from '../../game/tournament';
 import { RARITY_CLASS } from '../../i18n';
-import { fmtWeight, h, shortAddr } from '../../ui/dom';
-import { accountLink } from './accountLink';
+import { fmtWeight, h } from '../../ui/dom';
+import { accountLink, accountName } from './accountLink';
 import { world } from '../chain';
 import { CHAIN } from '../ops';
 import { getSave } from '../state';
@@ -42,7 +42,7 @@ export function renderWeek(rerender: () => void): HTMLElement[] {
   const me = state.wallet?.address.toLowerCase();
   // on the contracts the table is every angler who landed a fish this week; locally it is the labelled demo field
   const table: { name: string; total: number; demo: boolean; you?: boolean; address?: string }[] = CHAIN
-    ? world.standings.map((r) => ({ name: r.address.toLowerCase() === me ? 'You' : shortAddr(r.address), total: r.total, demo: false, you: r.address.toLowerCase() === me, address: r.address }))
+    ? world.standings.map((r) => ({ name: r.address.toLowerCase() === me ? 'You' : accountName(r.address), total: r.total, demo: false, you: r.address.toLowerCase() === me, address: r.address }))
     : standings(week, now, total);
   const rank = table.findIndex((r) => r.you) + 1;
   countdownEl = h('span', { class: 'muted small' });

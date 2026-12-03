@@ -6,7 +6,7 @@
  * the integer machine from game/fight.ts, driven tick by tick by whether the player holds the button; the input is
  * recorded and sent to the contract, which plays it back and scores the catch. Nothing computed here is trusted.
  */
-import { accountLink } from './accountLink';
+import { accountLink, accountName, nameSig } from './accountLink';
 import { LOCATIONS, QUALITIES, SPECIES } from '../../game/content';
 import { PULL, MAX_TICKS, TICK_MS, U, WARN, fightBand, fightParams, fightStart, fightTick, packInputs, pointsFor, type FightParams, type FightState } from '../../game/fight';
 import { openFluentConnect } from '../../fluent';
@@ -16,7 +16,7 @@ import { sceneCues } from '../../audio';
 import { WaterScene } from '../../scene';
 import { emit, state } from '../../store';
 import { LURES, RODS } from '../../tackle/catalog';
-import { fmtCountdown, fmtWeight, h, icon, mount, shortAddr, sigOf } from '../../ui/dom';
+import { fmtCountdown, fmtWeight, h, icon, mount, sigOf } from '../../ui/dom';
 import { toast } from '../../ui/toast';
 import { bottleOn, waitPastBlock } from '../chain';
 import { CUP_DEPLOYED, PRIZE_SHARES, castTargetOf, cupOps, cupResultOf, cupStage, cups, hookedFish, loadCupStandings, loadCups, poolWith, type Cup, type CupResult, type HookedCupFish } from '../cup';
@@ -97,7 +97,7 @@ export function initCup(root: HTMLElement): () => void {
 
   const sig = (): string => {
     const c = current();
-    return sigOf(cups.rev, c?.id, c ? cupStage(c, Date.now()) : '', phase, state.wallet?.address, visible(), entering, playerWaits());
+    return sigOf(cups.rev, c?.id, c ? cupStage(c, Date.now()) : '', phase, state.wallet?.address, visible(), entering, playerWaits(), nameSig());
   };
   const renderControls = mount(controlsHost, sig, controlsView);
   const renderSide = mount(sideHost, sig, sideView);
@@ -602,7 +602,7 @@ function controlsView(): HTMLElement[] {
 }
 
 function addressLink(address: string, me: boolean): HTMLElement | string {
-  return accountLink(address, me ? 'You' : shortAddr(address));
+  return accountLink(address, me ? 'You' : accountName(address));
 }
 
 function sideView(): HTMLElement[] {

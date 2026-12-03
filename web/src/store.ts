@@ -6,9 +6,11 @@ export interface State {
   /** Fluent Connect widget status ('off' when it is not configured). */
   fluentStatus: 'off' | 'restoring' | 'connecting' | 'connected' | 'disconnected';
   connecting: boolean;
+  /** The X (Twitter) handle of the signed-in person, as Fluent Connect reports it; null when there is none. */
+  xHandle: string | null;
 }
 
-export const state: State = { wallet: null, fluentStatus: 'off', connecting: false };
+export const state: State = { wallet: null, fluentStatus: 'off', connecting: false, xHandle: null };
 
 const listeners = new Set<() => void>();
 export const subscribe = (f: () => void): void => void listeners.add(f);

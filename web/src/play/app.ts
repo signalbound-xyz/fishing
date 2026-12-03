@@ -27,6 +27,7 @@ import { initRoomSync, roomSync } from './room';
 import { tickDaily } from './daily';
 import { replaceSave } from './state';
 import { freshSave } from '../game/save';
+import { cleanHandle } from '../game/accountName';
 
 const app = document.getElementById('app')!;
 
@@ -210,6 +211,9 @@ function onFluentChange(s: FluentAccountState): void {
   const before = state.wallet?.address;
   if (s.status === 'connected' && s.address) state.wallet = fluentWallet(s.address, s.kind);
   else if (s.status === 'disconnected') state.wallet = null;
+  // the name the player is shown by, where the page names them (ui/accountLink.ts)
+  if (s.status === 'connected') state.xHandle = cleanHandle(s.xHandle);
+  else if (s.status === 'disconnected') state.xHandle = null;
   if (CHAIN && state.wallet?.address !== before) {
     if (state.wallet) void refresh().then(refreshStandings);
     else {
@@ -240,6 +244,7 @@ const renders = [
     disconnect: () => {
       signingOut = true;
       state.wallet = null;
+      state.xHandle = null;
       if (CHAIN) {
         forgetInventory();
         replaceSave(freshSave(Date.now()));
@@ -276,6 +281,8 @@ subscribe(() => {
     window.scrollTo(0, 0);
   }
   renders.forEach((r) => r());
+  // the player's own name can arrive after their room was opened
+  if (atAngler()) document.title = anglerTitle();
   hearHuntWins();
 });
 route();

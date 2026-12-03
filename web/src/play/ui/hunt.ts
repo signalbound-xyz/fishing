@@ -18,7 +18,7 @@
  * is the contract's answer, never a guess.
  */
 import { EXPLORER_URL, deployment } from '../../config';
-import { accountExplorerLink, accountLink } from './accountLink';
+import { accountExplorerLink, accountLink, accountName, nameSig } from './accountLink';
 import { LOCATIONS, SPECIES } from '../../game/content';
 import { atLeastOnce, bestChance, bonusParts, chanceOf, countdown, levelOfXp, oddsText, shareText, timesText, type HuntStatus } from '../../game/hunt';
 import { canEnter } from '../../game/progress';
@@ -143,7 +143,7 @@ function paintClocks(root: ParentNode = document): void {
 const cardPill = (c: CardStatus): HTMLElement => h('span', { class: `hunt-pill hunt-${c}`, text: CARD_LABEL[c] });
 const WEEK_STATE: Record<Week['state'], string> = { upcoming: 'Upcoming', running: 'In progress', finalizing: 'Finalizing', over: 'Completed' };
 const weekPill = (w: Week): HTMLElement => h('span', { class: `hunt-pill hunt-week-${w.state}`, text: WEEK_STATE[w.state] });
-const who = (player: string): string => (state.wallet?.address.toLowerCase() === player.toLowerCase() ? 'you' : shortAddr(player));
+const who = (player: string): string => (state.wallet?.address.toLowerCase() === player.toLowerCase() ? 'you' : accountName(player));
 
 // ------------------------------------------------------------------ the page
 
@@ -180,6 +180,7 @@ export function initHunt(root: HTMLElement): () => void {
       hunts.loaded,
       hunts.failed,
       state.wallet?.address,
+      nameSig(),
       visible(),
       rev(),
       save.location,
