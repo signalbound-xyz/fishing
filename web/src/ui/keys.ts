@@ -1,7 +1,8 @@
 /**
  * Space is a key of the game: it sets the hook and reels. On a page it is also the browser's "scroll down", and
- * between a cast and a bite, or after a fight, a press of it moved the water off the screen. So where the game is
- * played, Space never scrolls (play/app.ts).
+ * between a cast and a bite, or after a fight, a press of it moved the water off the screen. So Space never
+ * scrolls, on any page of the game (play/app.ts): the page is scrolled by the wheel, a touch, the arrows and
+ * Page Down, as before.
  *
  * It stays what it is for anything that uses it itself: typing a space in a field, pressing a focused button or
  * link, ticking a box, moving a slider.

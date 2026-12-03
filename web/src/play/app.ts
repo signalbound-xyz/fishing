@@ -206,11 +206,10 @@ window.addEventListener('hashchange', () => {
   window.scrollTo(0, 0);
 });
 
-// Space sets the hook and reels. Where the game is played it never scrolls the page as well (ui/keys.ts):
-// not while the float is out, not after a fight. Elsewhere it is the browser's own key.
+// Space sets the hook and reels. It never scrolls the page as well (ui/keys.ts), on any page of the game: a
+// press of it means the same thing everywhere.
 window.addEventListener('keydown', (e) => {
-  const atWater = !pondEl.classList.contains('hidden') || !cupEl.classList.contains('hidden');
-  if (atWater && spaceWouldScroll(e)) e.preventDefault();
+  if (spaceWouldScroll(e)) e.preventDefault();
 });
 
 // The local game does not depend on the sign-in. On the contracts the connected account is the player.

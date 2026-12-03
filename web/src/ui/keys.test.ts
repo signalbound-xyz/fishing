@@ -5,7 +5,7 @@ const key = (over: Partial<Parameters<typeof spaceWouldScroll>[0]> = {}) => ({ c
 /** An element inside (or being) something that matches one of these selectors. */
 const inside = (...matching: string[]) => ({ closest: (sel: string) => (sel.split(', ').some((s) => matching.includes(s)) ? {} : null) });
 
-describe('Space at the water', () => {
+describe('Space in the game', () => {
   it('would scroll the page from the page itself', () => {
     expect(spaceWouldScroll(key())).toBe(true);
     // a target that is not an element (the window, the document)
