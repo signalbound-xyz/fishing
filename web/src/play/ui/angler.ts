@@ -121,7 +121,6 @@ function nav(): HTMLElement | null {
     { class: 'ang-nav', attrs: { 'aria-label': 'Onchain Fishing' } },
     h('a', { class: 'brand ang-brand', title: 'About the game', attrs: { href: '#', 'aria-label': 'Onchain Fishing' } }, h('span', { class: 'logo' }, icon('bobber')), h('span', { class: 'wordmark' }, h('span', { class: 'wm-top', text: 'Onchain' }), h('span', { class: 'wm-main', text: 'Fishing' }))),
     h('div', { class: 'spacer' }),
-    h('a', { class: 'btn btn-sm', text: 'Season Hunt', attrs: { href: '#/hunt' } }),
     h('a', { class: 'btn btn-sm btn-primary', text: 'Play the game', attrs: { href: '#' } }),
   );
 }

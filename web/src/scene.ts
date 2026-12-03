@@ -432,6 +432,8 @@ export class WaterScene {
   private last = performance.now();
   private phase: Phase = 'idle';
   private phaseAt = performance.now();
+  /** Where the bobber was when the phase began: a fish leaves the water where it was reeled to, not where it bit. */
+  private from = { x: 0, y: 0 };
   /** When the catch on the line turned out to be the bottle (0 = it is a fish). */
   private prizeAt = 0;
   private particles: Particle[] = [];
@@ -487,6 +489,7 @@ export class WaterScene {
     const b = this.bobberPos(now);
     this.phase = p;
     this.phaseAt = now;
+    this.from = { x: b.x, y: b.y };
     if (p === 'caught') this.splash(b.x, b.y, 44, 1.25);
     if (p === 'missed') this.splash(b.x, b.y, 16, 0.75);
     if (p === 'bite') this.splash(b.x, b.y, 9, 0.5);
@@ -653,13 +656,16 @@ export class WaterScene {
       case 'bite':
         return { x: tg.x + Math.round(Math.sin(now / 70)), y: tg.y + 1 + Math.round(Math.abs(Math.sin(now / 160)) * 2), sink: 3, inWater: true };
       case 'reeling': {
-        const k = Math.min(1, since / 2.5);
-        return { x: tg.x + (tip.x + 14 - tg.x) * k * 0.5 + Math.sin(now / 50), y: tg.y + 1, sink: 2, inWater: true };
+        // fast at first and ever slower: however long the reel takes, the fish keeps coming to the pier
+        const k = (1 - Math.exp(-since / 1.3)) * 0.95;
+        return { x: tg.x + (tip.x + 14 - tg.x) * k + Math.sin(now / 50), y: tg.y + 1, sink: 2, inWater: true };
       }
       case 'caught':
       case 'missed': {
+        // out of the water where the reel brought it, a lower hop for a shorter way
         const k = Math.min(1, since / 0.6);
-        return { x: lerp(tg.x, tip.x, k), y: lerp(tg.y, tip.y + 12, k) - Math.sin(k * Math.PI) * 22, sink: 0, inWater: false };
+        const hop = Math.min(22, 8 + Math.abs(this.from.x - tip.x) * 0.2);
+        return { x: lerp(this.from.x, tip.x, k), y: lerp(this.from.y, tip.y + 12, k) - Math.sin(k * Math.PI) * hop, sink: 0, inWater: false };
       }
     }
   }
