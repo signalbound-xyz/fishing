@@ -43,6 +43,13 @@ a.brand {
   padding: 34px 20px 26px;
   text-align: center;
 }
+/* the time-of-day switch, in the corner of the sky */
+.ld-time {
+  position: absolute;
+  z-index: 2;
+  top: 16px;
+  right: 16px;
+}
 /* the sky behind the words is evened out, so they read over the moon, the stars and the tree line alike */
 .ld-over::before {
   content: '';
@@ -400,7 +407,13 @@ a.brand {
     height: 300px;
   }
   .ld-over {
-    padding: 22px 16px 20px;
+    padding: 14px 16px 20px;
+  }
+  /* no corner of the sky to sit in: the switch leads the page, above the name */
+  .ld-time {
+    position: static;
+    align-self: center;
+    margin-top: 14px;
   }
   .ld-over::before {
     display: none;

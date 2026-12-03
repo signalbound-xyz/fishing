@@ -13,7 +13,9 @@ import { h, icon, mount, sigOf } from '../../ui/dom';
 import { fishSprite } from '../fishSprite';
 import { HUNT_DEPLOYED, hunts, statusNow } from '../hunt';
 import { CHAIN } from '../ops';
+import { onTimeChange } from '../../daytime';
 import { rarityTag } from './fmt';
+import { timeSwitch } from './timeSwitch';
 
 /** The landing is the address with no page in it; the pond is `#/`. */
 export const atLanding = (): boolean => location.hash === '' || location.hash === '#';
@@ -224,6 +226,10 @@ export function initLanding(host: HTMLElement, connect: ((page: string) => void)
       h('span', { class: 'ld-note', text: CHAIN ? 'Runs on Fluent Testnet · sign in with a Fluent ID or your wallet' : 'Local game · no wallet needed' }),
     ),
   );
+  // the same switch as in the game's header: the scene and the page below follow it at once
+  const time = h('div', { class: 'ld-time' }, timeSwitch());
+  onTimeChange(() => time.replaceChildren(timeSwitch()));
+  top.append(time);
   const below = h('div', { class: 'ld-below' });
   host.append(top, below);
   // only the end of the line is live (the season on the chain); the scene above is kept across re-renders

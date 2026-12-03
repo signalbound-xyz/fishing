@@ -6,7 +6,7 @@
 import { energyCountdown, energyNow, refillPrice } from '../../game/actions';
 import { TUNING } from '../../game/content';
 import { levelOf, xpForLevel } from '../../game/economy';
-import { TIME_SETTINGS, setTimeSetting, timeOfDay, timeSetting, type TimeSetting } from '../../daytime';
+import { timeOfDay, timeSetting } from '../../daytime';
 import { emit, state } from '../../store';
 import { fmtCountdown, h, icon, mount, segBar, shortAddr, sigOf } from '../../ui/dom';
 import { confirmDialog } from '../../ui/confirm';
@@ -15,6 +15,7 @@ import { CHAIN, ops, playerRead } from '../ops';
 import { getSave, rev } from '../state';
 import { pearl } from './fmt';
 import { levelShow } from './levelup';
+import { timeSwitch } from './timeSwitch';
 
 let regenEl: HTMLElement | null = null;
 /** The refill is on its way (a transaction on the contracts): the button waits, a second click would fail. */
@@ -111,23 +112,6 @@ export function tickLocalHeader(): void {
   if (!regenEl) return;
   const left = energyCountdown(getSave(), Date.now());
   regenEl.textContent = left === 0 ? 'full' : `+1 in ${fmtCountdown(left)}`;
-}
-
-/** Morning, day, evening or night for the scene and the whole interface; "Auto" follows the player's clock. */
-function timeSwitch(): HTMLElement {
-  const chosen = timeSetting();
-  const button = (id: TimeSetting, label: string, hint: string): HTMLElement =>
-    h(
-      'button',
-      {
-        class: chosen === id ? 'time-btn active' : 'time-btn',
-        title: id === 'auto' ? `${hint} (now: ${timeOfDay()})` : hint,
-        attrs: { type: 'button', 'aria-label': label, 'aria-pressed': String(chosen === id) },
-        onclick: () => setTimeSetting(id),
-      },
-      id === 'auto' ? h('span', { class: 'time-auto', text: 'Auto' }) : icon(id),
-    );
-  return h('div', { class: 'time-switch', attrs: { role: 'group', 'aria-label': 'Time of day' } }, ...TIME_SETTINGS.map((t) => button(t.id, t.label, t.hint)));
 }
 
 /** Refill costs PEARL and cannot be undone, so one click is not enough: the player sees the price and agrees to it. */
