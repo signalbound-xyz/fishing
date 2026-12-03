@@ -1143,6 +1143,8 @@ function showCatch(l: Landing, fightLine: string | null = null): void {
   const notable = f.rarity >= 2 || f.isSpecial || l.newBest || l.newOverallRecord;
   const actionsEl = h('div', { class: 'reveal-actions' });
   const keepEl = h('div', { class: 'reveal-keep', attrs: { role: 'status' } });
+  /** The sale of this catch is on its way (a transaction on the contracts): its button waits and turns. */
+  let selling = false;
   const paint = (): void => {
     const mine = getSave().fish.find((x) => x.id === f.id);
     const isSaved = !!mine?.isFavorite;
@@ -1156,12 +1158,26 @@ function showCatch(l: Landing, fightLine: string | null = null): void {
       ...[
         canQuickSell && !isSaved
           ? h('button', {
-              class: 'btn',
-              text: `Sell now · ${pearl(saleValue(f, Date.now()))}`,
-              attrs: { type: 'button' },
+              class: `btn${selling ? ' busy' : ''}`,
+              text: selling ? 'Selling…' : `Sell now · ${pearl(saleValue(f, Date.now()))}`,
+              title: selling ? 'Waiting for the transaction' : undefined,
+              disabled: selling,
+              attrs: { type: 'button', ...(selling ? { 'aria-busy': 'true' } : {}) },
               onclick: () => {
-                hideOverlay();
-                void ops.sellFish([f.id]);
+                if (selling) return;
+                selling = true;
+                paint();
+                void ops
+                  .sellFish([f.id])
+                  .catch(() => undefined)
+                  .then((earned) => {
+                    selling = false;
+                    // the player went on fishing meanwhile: this catch is no longer on screen
+                    if (!actionsEl.isConnected) return;
+                    // sold: the catch is gone, and so is its card. Not sold (refused, failed): the button is back
+                    if (earned !== undefined) hideOverlay();
+                    else paint();
+                  });
               },
             })
           : null,
@@ -1171,6 +1187,8 @@ function showCatch(l: Landing, fightLine: string | null = null): void {
               class: `btn save-btn${isSaved ? ' on' : notable ? ' hot' : ''}`,
               text: isSaved ? '★ Saved' : '☆ Save fish',
               title: isSaved ? 'In your Trophy Room, protected from selling. Tap to remove it from your favorites' : 'Hangs it in your Trophy Room and keeps it out of every sale',
+              // a fish on its way to being sold is not saved at the same time
+              disabled: selling,
               attrs: { type: 'button', 'aria-pressed': String(isSaved) },
               onclick: () => {
                 ops.toggleFavorite(f.id);
