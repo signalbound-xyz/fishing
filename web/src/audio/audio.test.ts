@@ -33,12 +33,12 @@ interface FakeSource {
   disconnect(): void;
 }
 
-function world(o: { broken?: boolean; noFetch?: boolean; noDecode?: boolean; extra?: number; stored?: Record<string, string> } = {}) {
+function world(o: { broken?: boolean; noFetch?: boolean; noDecode?: boolean; extra?: number; stored?: Record<string, string>; refuses?: boolean } = {}) {
   const sources: FakeSource[] = [];
   const made = { contexts: 0, resumes: 0, suspends: 0 };
   const fetched: string[] = [];
   const pending: (() => void)[] = [];
-  const env = { hidden: false, now: 0, hold: false };
+  const env = { hidden: false, now: 0, hold: false, refuses: !!o.refuses };
   let masterGain = { value: -1, target: -1 };
   const ctx = {
     state: 'suspended',
@@ -68,7 +68,8 @@ function world(o: { broken?: boolean; noFetch?: boolean; noDecode?: boolean; ext
       return s;
     },
     decodeAudioData: (data: ArrayBuffer) => (o.noDecode ? Promise.reject(new Error('cannot decode')) : Promise.resolve({ name: new TextDecoder().decode(data), duration: SOUNDS[new TextDecoder().decode(data) as SoundName].dur + (o.extra ?? 0) })),
-    resume() { made.resumes++; this.state = 'running'; return Promise.resolve(); },
+    // a browser that will not start a context without a gesture leaves it asleep, and says nothing
+    resume() { made.resumes++; if (env.refuses) return new Promise<void>(() => undefined); this.state = 'running'; return Promise.resolve(); },
     suspend() { made.suspends++; this.state = 'suspended'; return Promise.resolve(); },
   };
   const host: AudioHost = {
@@ -238,6 +239,33 @@ describe('the first touch', () => {
     await w.flush();
     expect(w.fetched.length).toBe(CORE.length);
     expect(w.made.resumes).toBe(1);
+  });
+});
+
+describe('a page that tries to sound before it is touched', () => {
+  it('plays at once where the browser lets it', async () => {
+    const w = world();
+    w.audio.unlock(false);
+    await w.flush();
+    expect(w.audio.audible()).toBe(true);
+    expect(w.audio.play('cast')).toBe(true);
+    expect(w.playing('cast').length).toBe(1);
+  });
+
+  it('plays nothing into a context the browser has not started, and keeps nothing for later', async () => {
+    const w = world({ refuses: true });
+    w.audio.unlock(false);
+    await w.flush();
+    expect(w.audio.audible()).toBe(false);
+    expect(w.audio.play('cast')).toBe(false);
+    expect(w.sources).toEqual([]);
+    // the first press: the same context, now with a gesture behind it
+    w.env.refuses = false;
+    w.audio.unlock();
+    await w.flush();
+    expect(w.made.contexts).toBe(1);
+    expect(w.audio.play('bite')).toBe(true);
+    expect(w.sources.map((s) => s.buffer?.name)).toEqual(['bite']);
   });
 });
 

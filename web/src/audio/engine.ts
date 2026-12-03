@@ -68,8 +68,12 @@ export interface PlayOptions {
 }
 
 export interface GameAudio {
-  /** Call from inside a user's gesture. Makes the context the first time, wakes it afterwards. */
-  unlock(): void;
+  /**
+   * Call from inside a user's gesture. Makes the context the first time, wakes it afterwards. With `gesture`
+   * false it is an attempt outside one (at load, where the browser may already allow this site to play): the
+   * context is used only if the browser really starts it.
+   */
+  unlock(gesture?: boolean): void;
   /** Has the player touched the page, with a working context to show for it. */
   unlocked(): boolean;
   /** Would a sound played now be heard. */
@@ -106,6 +110,8 @@ export function createAudio(host: AudioHost, settings: SoundStore): GameAudio {
   let master: GainNode | null = null;
   /** No sound in this browser, or the context could not be made: nothing is tried again. */
   let dead = false;
+  /** A gesture stands behind the context: it will run. Without one, only a context that is seen running is used. */
+  let trusted = false;
   const buffers = new Map<SoundName, Decoded>();
   const loading = new Map<SoundName, Promise<Decoded | null>>();
   const last = new Map<SoundName, number>();
@@ -116,7 +122,8 @@ export function createAudio(host: AudioHost, settings: SoundStore): GameAudio {
   const listeners = new Set<() => void>();
   const tell = (): void => listeners.forEach((f) => f());
 
-  const audible = (): boolean => !!ctx && !dead && !silent(settings.get()) && !host.hidden();
+  // a context the browser has not started is not played into: what was put there would all sound at once later
+  const audible = (): boolean => !!ctx && !dead && (trusted || ctx.state === 'running') && !silent(settings.get()) && !host.hidden();
 
   function load(name: SoundName): Promise<Decoded | null> {
     const have = buffers.get(name);
@@ -263,13 +270,19 @@ export function createAudio(host: AudioHost, settings: SoundStore): GameAudio {
     const on = !silent(settings.get()) && !host.hidden();
     if (master) master.gain.setTargetAtTime(levelOf(settings.get()), ctx.currentTime, 0.02);
     if (!on) stopAll();
-    if (on && ctx.state === 'suspended') void ctx.resume().catch(() => undefined);
+    if (on && ctx.state === 'suspended')
+      void ctx
+        .resume()
+        .then(tell)
+        .catch(() => undefined);
     if (!on && ctx.state === 'running') void ctx.suspend().catch(() => undefined);
     if (on) for (const name of CORE) void load(name);
   }
 
-  function unlock(): void {
+  function unlock(gesture = true): void {
     if (dead) return;
+    const news = gesture && !trusted;
+    if (gesture) trusted = true;
     if (!ctx) {
       try {
         ctx = host.context();
@@ -293,8 +306,9 @@ export function createAudio(host: AudioHost, settings: SoundStore): GameAudio {
       tell();
       return;
     }
-    // a context the browser put to sleep (a phone that was locked) is woken by the next touch
+    // a context the browser put to sleep (a phone that was locked), or would not start without a touch, is woken by one
     if (ctx.state === 'suspended' && !silent(settings.get()) && !host.hidden()) void ctx.resume().catch(() => undefined);
+    if (news) tell();
   }
 
   settings.subscribe(() => {

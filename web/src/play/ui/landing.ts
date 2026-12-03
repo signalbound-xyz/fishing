@@ -100,9 +100,10 @@ function stage(): { el: HTMLElement; wake: () => void } {
     // the scene is made when the landing is first looked at: a page opened by its own address never pays for it
     if (!scene) {
       scene = new WaterScene(canvas);
-      // the cast shown here is a demonstration: it is heard, quietly, only by a visitor who has touched the page
-      // with the sound on (a browser allows nothing sooner), and only while the scene is in front of them
-      scene.onCue = sceneCues(0.5, () => window.scrollY < window.innerHeight * 0.6);
+      // the cast shown here is heard like one in the game, as soon as the browser lets the page make sound (at
+      // once for a visitor it already allows, with the first press of anything for everybody else), and while
+      // the scene is in front of the visitor
+      scene.onCue = sceneCues(1, () => window.scrollY < window.innerHeight * 0.6);
     }
     if (still) {
       where.textContent = LOCATIONS[0].name;

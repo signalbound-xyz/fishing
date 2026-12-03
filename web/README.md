@@ -127,8 +127,10 @@ buy tackle → rarer fish, new waters.
   final. The sounds follow the game's own events (the scene's phases, the fight's needle), never a timer of their
   own, and are presentation only: nothing in the game waits for them. The speaker beside the time-of-day switch
   (the game's header and the landing page) mutes; the button next to it opens the volume and the optional pond
-  ambience (off by default). The setting is one for the site, kept in the browser (`fishing.sound`). Nothing is
-  heard, and no audio context is made, before the visitor's first click or key press. Code: `src/audio/`; the
+  ambience (off by default). The setting is one for the site, kept in the browser (`fishing.sound`). The landing
+  page's demonstration cast is heard too. A browser lets a page make sound only once its visitor has pressed
+  something on it, so on a first visit the sound starts with the first click, tap or key; where the browser
+  already allows the site to play, it starts at once. Code: `src/audio/`; the
   files, how they are made and their license: [public/sfx/README.md](public/sfx/README.md).
 - Numbers and the reasoning behind them: [BALANCE.md](BALANCE.md). The audit of the current balance, the
   experiments with other numbers and the endgame proposal: [BALANCE_REVIEW.md](BALANCE_REVIEW.md), on top of the
