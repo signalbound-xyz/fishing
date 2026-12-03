@@ -7,13 +7,12 @@
  * sends a person's browser on to the room itself at once.
  *
  * Only what is public is told here: a room that is not published (or does not exist, or cannot be read just now)
- * gets the game's own title and picture, and nothing about its owner.
+ * gets the game's own title and picture, and nothing about its owner. The room is read from the chain when the
+ * page is asked for (roomRead.ts); this function keeps nothing and needs no configuration.
  */
 import { SPECIES } from '../game/content';
 import { designOf, parseAddress, type PublicRoom } from '../game/room';
 import { RARITY_NAMES } from '../i18n';
-import { publicRoom } from './room';
-import type { RoomSetup } from './roomHttp';
 import { shareImage, type ShareCard } from './shareImage';
 
 const short = (a: string): string => `${a.slice(0, 6)}…${a.slice(-4)}`;
@@ -77,18 +76,20 @@ ${meta('name', 'twitter:image', image)}
 `;
 }
 
-export function createShareHandler(setup: () => RoomSetup | null): (request: Request) => Promise<Response> {
+/**
+ * `read` is the chain's word on a room: the public room, null for one that is not published, a throw when the
+ * chain cannot be asked. A host without the Trophy Rooms contract passes null.
+ */
+export function createShareHandler(read: ((address: `0x${string}`) => Promise<PublicRoom | null>) | null): (request: Request) => Promise<Response> {
   return async (request) => {
     const url = new URL(request.url);
     const origin = `${request.headers.get('x-forwarded-proto') ?? url.protocol.replace(':', '')}://${request.headers.get('x-forwarded-host') ?? url.host}`;
     const address = parseAddress(url.searchParams.get('address'));
     // an unpublished room, a room that cannot be read and a host without rooms all look the same from here
     let room: PublicRoom | null = null;
-    const s = setup();
-    if (s && address) {
+    if (read && address) {
       try {
-        const answer = await publicRoom(s.service, address);
-        if (answer.published) room = answer;
+        room = await read(address);
       } catch {
         room = null;
       }

@@ -3,20 +3,18 @@
 // rehearsals against a fork:
 //
 //   /api/daily-reward   the reward verifier       (DAILY_REWARDS.md)
-//   /api/room           the Trophy Room service   (TROPHY_ROOM.md)
-//   /api/share          the share pages of the rooms
+//   /api/share          the share pages of the Trophy Rooms (TROPHY_ROOM.md); reads the chain, needs no settings
 //
 // Each reads the same environment as the deployed function, for example:
 //
 //   DAILY_REWARD_SIGNER_KEY=0x… DAILY_REWARD_RPC_URL=http://127.0.0.1:8545 DAILY_REWARD_CONTRACT=0x… pnpm api:dev
-//   TROPHY_ROOM_FILE=.rooms/rooms.json TROPHY_ROOM_SESSION_SECRET=<32+ characters> TROPHY_ROOM_ALLOW_ORIGIN=http://localhost:5173 pnpm api:dev
 //
 // and the game's dev server reaches them with DAILY_REWARD_PROXY=http://127.0.0.1:8787 pnpm exec vite.
 // A key given here is a verifier key made for this, never a wallet that holds anything.
 import { createServer } from 'node:http';
 
 const port = Number(process.env.PORT ?? 8787);
-const ROUTES = { '/api/daily-reward': '../api/daily-reward.js', '/api/room': '../api/room.js', '/api/share': '../api/share.js' };
+const ROUTES = { '/api/daily-reward': '../api/daily-reward.js', '/api/share': '../api/share.js' };
 const loaded = new Map();
 /** A function is loaded when it is first asked for: one that is not configured costs nothing. */
 const load = (path) => {

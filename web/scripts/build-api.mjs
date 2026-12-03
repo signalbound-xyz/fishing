@@ -2,7 +2,6 @@
 // Bundles the server code into one file per Vercel Function:
 //   src/server/entry.ts        → api/daily-reward.js   the reward verifier, behind /api/daily-reward
 //   src/server/keeperEntry.ts  → api/keeper.js         the operator's keeper, behind /api/keeper
-//   src/server/roomEntry.ts    → api/room.js           the Trophy Room service, behind /api/room
 //   src/server/shareEntry.ts   → api/share.js          the share pages of the rooms, behind /angler/0x… (vercel.json)
 // One file each because a function on Vercel is not bundled for us: its relative imports of the game's modules
 // (no file extensions, `import.meta.env`) would not resolve there. npm dependencies (viem) stay imports and are
@@ -22,7 +21,6 @@ const web = join(dirname(fileURLToPath(import.meta.url)), '..');
 const FUNCTIONS = [
   { entry: 'src/server/entry.ts', file: 'daily-reward.js' },
   { entry: 'src/server/keeperEntry.ts', file: 'keeper.js' },
-  { entry: 'src/server/roomEntry.ts', file: 'room.js' },
   { entry: 'src/server/shareEntry.ts', file: 'share.js' },
 ];
 

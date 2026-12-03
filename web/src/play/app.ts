@@ -21,12 +21,19 @@ import { initStats } from './ui/stats';
 import { catalogMismatches, forgetInventory } from './chain';
 import { wantCareer } from './career';
 import { CHAIN, refresh, refreshStandings } from './ops';
-import { initRoomSync } from './room';
+import { initRoomSync, roomSync } from './room';
 import { tickDaily } from './daily';
 import { replaceSave } from './state';
 import { freshSave } from '../game/save';
 
 const app = document.getElementById('app')!;
+
+// `/angler/0x…` is the address a Trophy Room is shared by (server/share.ts answers it with a link preview and
+// sends a browser here). A host that serves this page there instead is moved on to the room all the same.
+{
+  const shared = /^\/angler\/(0x[0-9a-fA-F]{40})\/?$/.exec(location.pathname);
+  if (shared) location.replace(`/#/angler/${shared[1].toLowerCase()}`);
+}
 
 const headerEl = h('header', { class: 'header' });
 const sceneEl = h('div', { class: 'scene' });
@@ -286,6 +293,8 @@ if (CHAIN) {
     if (document.visibilityState !== 'visible') return;
     void refresh();
     void refreshStandings();
+    // what another device did to the Trophy Room
+    void roomSync.refresh();
   }, 20_000);
   void catalogMismatches()
     .then((diff) => {

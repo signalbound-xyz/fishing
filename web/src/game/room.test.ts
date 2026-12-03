@@ -5,7 +5,27 @@
 import { describe, expect, it } from 'vitest';
 import { SPECIES } from './content';
 import { achievements } from './progress';
-import { LEGEND_LEGENDS, LEGEND_SPECIES, MASTER_SPECIES, ROOM_DESIGNS, applyOps, designsFor, fishIds, isFishId, parseAddress, roomRecord, wornDesign, type RoomProgress } from './room';
+import {
+  DESIGN_IDS,
+  LEGEND_LEGENDS,
+  LEGEND_SPECIES,
+  MASTER_SPECIES,
+  ROOM_DESIGNS,
+  applyOps,
+  designFromNumber,
+  designNumber,
+  designsFor,
+  fishIds,
+  isFishId,
+  parseAddress,
+  publicRoomOf,
+  roomRecord,
+  wornDesign,
+  type AnglerProgress,
+  type OnchainRoom,
+  type RoomFish,
+  type RoomProgress,
+} from './room';
 import { freshSave } from './save';
 import type { Save } from './types';
 
@@ -52,6 +72,12 @@ describe('room designs', () => {
     expect(designsFor(progressOf(both))).toEqual(['wood', 'master', 'legend']);
   });
 
+  it('are numbered as the contract numbers them, and an unknown number is the plain room', () => {
+    expect(DESIGN_IDS).toEqual(ROOM_DESIGNS.map((d) => d.id));
+    expect(DESIGN_IDS.map(designNumber)).toEqual([0, 1, 2]);
+    expect([0, 1, 2, 3, 255].map(designFromNumber)).toEqual(['wood', 'master', 'legend', 'wood', 'wood']);
+  });
+
   it('a design that is not unlocked is drawn as the plain room', () => {
     expect(wornDesign('legend', { species: 12, legends: 0 })).toBe('wood');
     expect(wornDesign('master', { species: 12, legends: 0 })).toBe('master');
@@ -86,5 +112,44 @@ describe('what a visitor is told', () => {
     expect(roomRecord(records, { speciesId: 3, weight: 983 })).toBe('species');
     expect(roomRecord(records, { speciesId: 3, weight: 982 })).toBeNull();
     expect(roomRecord({ overall: null, species: {} }, { speciesId: 3, weight: 1 })).toBeNull();
+  });
+});
+
+describe('a public room, put together from the chain', () => {
+  const me = '0x00000000000000000000000000000000000000A1';
+  const fish = (id: number, speciesId: number, weight: number, caughtAt = 1_700_000_000 + id): RoomFish => ({ id: String(id), speciesId, weight, quality: 2, locationId: 1, caughtAt, value: 4 });
+  const keepnet = [fish(1, 0, 300), fish(2, 9, 8_200), fish(3, 4, 900), fish(4, 0, 250)];
+  const progress: AnglerProgress = { species: 12, legends: 0, best: { speciesId: 9, weight: 8_200 }, bests: { 0: 300, 4: 950, 9: 8_200 } };
+  const room = (over: Partial<OnchainRoom> = {}): OnchainRoom => ({ published: true, design: 'wood', updatedAt: 1_800_000_000, saved: ['1', '2'], held: ['1', '2'], ...over });
+
+  it('is nothing at all while it is not published', () => {
+    expect(publicRoomOf(me, room({ published: false }), keepnet, progress)).toBeNull();
+  });
+
+  it('shows the saved fish the account holds, newest first, and no others', () => {
+    const shown = publicRoomOf(me, room({ saved: ['1', '2', '3'], held: ['1', '2', '3'] }), keepnet, progress)!;
+    expect(shown.fish.map((f) => f.id)).toEqual(['3', '2', '1']);
+    expect(shown.address).toBe(me.toLowerCase());
+    expect(shown.updatedAt).toBe(1_800_000_000_000);
+  });
+
+  it('leaves out a saved fish that is not in the keepnet, whatever the list says', () => {
+    // 9 was sold: the rooms contract says it is not held, and the game's keepnet does not have it either
+    expect(publicRoomOf(me, room({ saved: ['1', '9'], held: ['1'] }), keepnet, progress)!.fish.map((f) => f.id)).toEqual(['1']);
+    // and a list that claimed more than the keepnet holds shows only what is there
+    expect(publicRoomOf(me, room({ saved: ['1', '9'], held: ['1', '9'] }), keepnet, progress)!.fish.map((f) => f.id)).toEqual(['1']);
+    expect(publicRoomOf(me, room(), [], progress)!.fish).toEqual([]);
+  });
+
+  it('wears the chosen design only if the game says the account unlocked it', () => {
+    expect(publicRoomOf(me, room({ design: 'master' }), keepnet, progress)!.design).toBe('master');
+    expect(publicRoomOf(me, room({ design: 'legend' }), keepnet, progress)!.design).toBe('wood');
+    expect(publicRoomOf(me, room({ design: 'legend' }), keepnet, { ...progress, species: 20, legends: 1 })!.design).toBe('legend');
+  });
+
+  it('tells the records of the species on show, from the game’s own record', () => {
+    const shown = publicRoomOf(me, room({ saved: ['1', '2', '3'], held: ['1', '2', '3'] }), keepnet, progress)!;
+    expect(shown.records).toEqual({ overall: { speciesId: 9, weight: 8_200 }, species: { 0: 300, 4: 950, 9: 8_200 } });
+    expect(shown.fish.map((f) => roomRecord(shown.records, f))).toEqual([null, 'overall', 'species']);
   });
 });

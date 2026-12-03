@@ -1,18 +1,25 @@
-# Public Trophy Rooms
+# Trophy Rooms
 
-A player's Trophy Room is the wall of fish they saved (☆ Save). This document describes how a room is kept for
-the account instead of one browser, how it becomes public, and what has to be set up for that to work.
+A player's Trophy Room is the wall of fish they saved (☆ Save). A room can be kept **onchain** for the account, so
+it is the same on every device, and published as a page anybody can open.
 
-Nothing here touches the contracts, the economy or fishing. A room is a list of NFT ids, a cosmetic design and a
-"published" flag.
+There is no server behind it and nothing to configure: a room lives in a contract of its own
+(`contracts/src/TrophyRooms.sol`), a change is a transaction of the account, and whoever shows a room reads it
+from the chain. The game contracts are not touched; a room is a list of NFT ids, a cosmetic design and a
+"published" flag, with no effect on fishing or the economy.
+
+| | Fluent Testnet (20994) |
+| --- | --- |
+| `TrophyRooms` | `0x51CB01B74741819EabD79B55FCD158b9DB3fc5Eb` (`trophyRooms` in `deployments/20994.json`) |
 
 ## What a player sees
 
 | Where | What |
 | --- | --- |
-| Collection → Trophy Room | the room, its design picker, and one line that says whose the room is: this browser's, the account's (synced), or public |
-| `Sync across devices` | signs one sign-in message (not a transaction) and keeps the saved fish for the account |
-| `Publish my Trophy Room` | explains what becomes visible, then makes the room public; `Unpublish` takes it back |
+| Collection → Trophy Room | the room, its design picker, and one line that says where the room is kept: this browser, onchain, or onchain and public |
+| `Keep it onchain` | explains that a chain is public, then sends everything saved in this browser to the account's room in one transaction |
+| ☆ / ★ on a fish, afterwards | a transaction a moment later (a burst of stars is one) |
+| `Publish my Trophy Room` | explains what the page shows, then one transaction; `Unpublish` takes the page down |
 | `View public room`, `Copy link` | the room as others see it, and its address |
 | `#/angler/0x…` | anybody's public room: no wallet and no sign-in needed |
 | Season Hunt winner, weekly log, legacy tournament tables | the account's name leads to its room (`src/play/ui/accountLink.ts`); the block explorer is a second link |
@@ -24,106 +31,95 @@ to the place where it is edited.
 
 | Address | What answers |
 | --- | --- |
-| `https://<site>/#/angler/0x<40 hex>` | the room inside the game (client-side route) |
-| `https://<site>/angler/0x<40 hex>` | the share page: HTML with the link preview, which sends a browser on to the address above. This is what `Copy link` gives when the host serves it |
-| `GET /api/room?address=0x…` | the public room as JSON, or `{ address, published: false }` |
-| `POST /api/room` | the owner's own room: `challenge`, `login`, `state`, `sync`, `settings`, `logout` |
+| `https://<site>/#/angler/0x<40 hex>` | the room inside the game (client-side route), read from the chain by the visitor's browser |
+| `https://<site>/angler/0x<40 hex>` | the share page: HTML with the link preview, which sends a browser on to the address above. This is what `Copy link` gives |
 | `GET /api/share?address=0x…&image=1` | the preview picture (PNG, 1200×630) |
 
 An address that is not `0x` and forty hex digits gets a friendly "not an angler's address" page. A room that is
 not published, and an account that never made one, look exactly the same: "no public Trophy Room".
 
-## Storage
+## The contract
 
-One small record per room, in a key-value store:
+`TrophyRooms` keeps, per account: the ids of the saved fish (at most 256), a design number, a `published` flag and
+the time of the last change. It has no owner, no settings, no upgrade and holds nothing of value.
 
+```solidity
+function update(uint256[] add, uint256[] remove) external;   // the sender's room: removes, then adds
+function setPublished(bool published) external;
+function setDesign(uint8 design) external;                   // 0 wood, 1 master, 2 legend
+function roomOf(address angler) external view
+    returns (bool published, uint8 design, uint40 updatedAt, uint256[] ids, bool[] held);
 ```
-room:{chainId}:{fish collection}:{address}  →  { v: 1, saved: ["71", "70", …], design: "wood", published: false, updatedAt: 1796298346930 }
-nonce:{nonce}                               →  the sign-in challenge it belongs to, for five minutes
-```
 
-That is everything that is stored. The species, weight, quality, water, date and value of a fish are **not**
-copied: they are read from the chain (`GameLens.keepnet`) every time a room is shown, for a few seconds cached in
-the function's memory. So a fish that was sold, transferred or burned is simply not in the room, whatever the
-record says, and nothing has to be cleaned up when it leaves.
+- **Who may change a room**: only the account itself. `msg.sender` is the angler; there is no other way to name a
+  room in a write. A Fluent ID (a smart account) and an external wallet are the same to it.
+- **Ownership on write**: a fish is saved only if `FishNFT.ownerOf(id)` is the sender at that moment. A fish that
+  is not the sender's (or does not exist) is skipped, not reverted, so that a batch made a moment ago still goes
+  through; the page reads the room back and tells the player which stars did not stick.
+- **Ownership on read**: `roomOf` checks every saved fish again and marks the ones the account still holds. A fish
+  that was sold (burned), transferred or put on the marketplace is not shown. It stays in the list until its
+  angler removes it; the page clears such fish out with the next change it sends.
+- **Two devices at once**: a change is what was done (`add` these, `remove` those), never the whole list, and the
+  chain puts transactions in order. Neither device can overwrite the other.
+- **Designs** are not checked by the contract: it stores the owner's wish. Which designs an account has earned is
+  the game's knowledge, and every reader checks the wish against it (below). This keeps the contract independent
+  of the game, which is upgradeable and whose lens changes address with each release.
 
-The store is reached through three operations (`src/server/roomStore.ts`): `get`, `swap` (write only if the key
-still holds what was read: compare-and-set) and `take` (read and delete in one step). Three stores stand behind
-them:
+Tests: `contracts/test/TrophyRooms.t.sol` (against the real game: fish are caught, sold, listed and transferred by
+the game's own contracts). Deployment and status: `contracts/script/TrophyRooms.s.sol`.
 
-- **Upstash Redis over REST** in production. It is what Vercel's storage integration provides; a request is one
-  HTTPS call, so the function needs no driver and no connection pool. A room is at most about 14 kB (2,000 ids,
-  `MAX_SAVED`) and typically well under 1 kB; a public view costs one `GET`, a change costs a `GET` and an `EVAL`.
-  The free plan is far more than a testnet game needs; check Upstash's current limits before relying on that.
-- **A JSON file** for development (`TROPHY_ROOM_FILE`). One process, one writer. Never for a deployed function.
-- **A Map** in the tests.
+## What is public
 
-### Two devices at once
+Everything a chain records is readable by anyone, and the game says so before the first fish goes there
+(`Keep it onchain` opens with that explanation). So:
 
-A change is told as what was done (`add` these ids, `remove` those), never as the whole list, and it is written
-with compare-and-set: if another device changed the record in between, the service reads it again and applies
-the change on top (up to five tries, then `busy`, and the page retries). Neither device can silently overwrite
-the other: both changes land, in the order they arrived.
+- a room that is **not kept onchain** is in the player's browser and nowhere else;
+- a room **kept onchain** is the account's list of saved fish in a public contract;
+- a **published** room is, in addition, shown by the game as a page and described in link previews.
 
-## Authentication
+`published` is the owner's switch for the page, not a privacy lock: the game, its share pages and its preview
+pictures show only published rooms, and `Unpublish` takes them down at once, but what the chain has recorded
+stays readable there. Nothing but fish ids, a design number and that flag is ever written: no email, no session,
+no identifier of the wallet provider, no balances, no fish that were not saved.
 
-**An address in a request proves nothing.** To change a room the page must prove it speaks for the account:
+## How a room is read
 
-1. `challenge`: the service makes a sign-in message in the EIP-4361 style (site, address, chain id, a random
-   nonce, issue and expiry times) and remembers the nonce for five minutes.
-2. The wallet signs it through Fluent Connect (`widget.signMessage`): an ordinary personal signature, not a
-   transaction. The player starts this with a button; it is never asked for unasked.
-3. `login`: the service takes the nonce back (read-and-delete, before anything is checked, so it can never be
-   used twice), rebuilds the message itself and asks the chain whether the signature is that account's
-   (`verifyMessage` in viem): ECDSA for an external wallet, **ERC-1271 for a smart account such as a Fluent ID**,
-   ERC-6492 for a smart account that is not deployed yet. There is no EOA-only shortcut.
-4. A good signature buys a session: `{ address, chain, expiry }` signed with HMAC-SHA256
-   (`TROPHY_ROOM_SESSION_SECRET`), in the cookie `tr_session` (`HttpOnly`, `SameSite=Strict`, `Secure` on HTTPS,
-   `Path=/api/room`, 30 days). Page scripts cannot read it.
+`src/roomRead.ts`, used by the page (with the visitor's own RPC connection) and by the share pages alike:
 
-Every changing request must also carry the header `x-trophy-room: 1` and come from the site's own origin (or one
-listed in `TROPHY_ROOM_ALLOW_ORIGIN`), so another site cannot make a signed-in browser change a room. A session
-is bound to one address: asking for another account's room with it is refused (`wrong_account`).
+1. `TrophyRooms.roomOf(owner)`: published or not, the design wished for, the saved fish and which are still held.
+   An unpublished room stops here.
+2. `GameLens.keepnet(owner)`: the fish the account holds, with species, weight, quality, water, date and value.
+   Only fish that are in both are shown. Nothing about a fish is ever copied anywhere.
+3. `GameLens.playerView(owner)`: what the account has discovered (which unlocks designs) and its records.
 
-What the server never receives: a private key, the Fluent/Privy session or token, an email, any identifier of
-the wallet provider. The Fluent auth token (`getAuthToken`) is deliberately not used: its subject is an opaque
-per-app id, not the address.
+A read that fails shows "try again"; it never shows an old room and never empties one.
 
-### What is checked on the server, always
-
-| Thing | Check |
-| --- | --- |
-| Saving a fish | the id must be in the account's keepnet on the chain right now; others are dropped and reported back (`rejected`) |
-| Showing a room | saved ids ∩ the keepnet, read at that moment. A failed chain read answers "try again"; it never shows a stale room and never empties one |
-| Choosing a design | the unlock is computed from `GameLens.playerView` (`dexCount`, `legends`). A flag from the page is not looked at |
-| Wearing a design | checked again on every public view: a design that is no longer unlocked is drawn as the Wooden Room |
-| Publishing | the session's own address only |
-
-### What a public answer contains
-
-The address, the design, the saved fish as the chain describes them, which of them are the owner's records (from
-the game contract's own record fields), the time of the last change, and the share address. Nothing else: no
-session data, no balances, no fish that were not saved, no preferences.
-
-## Migration from the browser-only room
+## Moving from the browser-only room
 
 Before this, the stars lived in `localStorage` only (`onchain-fishing:prefs:{chainId}:{collection}:{address}`).
-They still do: the game reads them from there, at once and offline, and nothing changes for a player who never
-presses `Sync across devices`.
+They still do: the game reads them from there at once, and nothing changes for a player who never presses
+`Keep it onchain`.
 
-- The first time a browser syncs an account it sends **every** star it has. They join whatever the account
-  already keeps from another device (a union; nothing is dropped except fish the account no longer holds).
-- The browser's list is replaced only by an answer the service really gave. A failed sync changes nothing here.
-- Changes made while the service cannot be reached wait in this browser
-  (`onchain-fishing:room-sync:{chainId}:{collection}:{address}`) and are sent again. The room line says
-  `Not synced` with `Try again`; saving and removing keep working locally meanwhile.
-- **Nothing becomes public by migrating.** A synced room is private. Publishing is a separate button with a
-  dialog that lists what will be visible.
+- **Nothing goes onchain unasked.** A room goes onchain when its player chooses so, after the explanation. Opening
+  the page never sends a transaction.
+- The first save sends **every** star this browser has, in one transaction (several for a room of more than a
+  hundred fish).
+- On a second device the account's room simply appears: it is read from the chain. Stars that only that browser
+  has are shown as "not onchain yet" with a `Save onchain` button; they are not sent by themselves.
+- This browser's list is replaced only by what the chain really holds, with the changes still waiting here on
+  top. A transaction that was refused or failed leaves them waiting
+  (`onchain-fishing:room-sync:{chainId}:{collection}:{address}`): the line says `Not saved onchain` with
+  `Try again`, and saving and removing keep working locally meanwhile.
+- **Nothing is published by moving.** A room kept onchain has no page until `Publish`.
+
+The logic is `src/play/roomSync.ts` (pure, tested against a model of the contract); its wiring to the wallet and
+the chain is `src/play/room.ts`.
 
 ## Designs
 
 Three cosmetic designs (`src/game/room.ts`). They follow achievements the game already has, counted by the game
-contract; there is no room level, no currency, nothing to buy, and no effect on fishing.
+contract (`Player.dexCount`, `Player.legends`); there is no room level, no currency, nothing to buy, and no effect
+on fishing.
 
 | Design | Unlocked by |
 | --- | --- |
@@ -131,96 +127,68 @@ contract; there is no room level, no currency, nothing to buy, and no effect on 
 | Master Angler Room | 10 species discovered ("10 species") |
 | Legendary Room | 20 species discovered, at least one of them Legendary or Mythic ("20 species" and "Legend hunter") |
 
-In the Legendary Room the frames of Legendary and Mythic fish glow (still with `prefers-reduced-motion`).
+The picker offers only what the account's own chain state unlocks, and **every reader checks again**: a room is
+drawn in the wished design only if `playerView` says the account has earned it, otherwise as the Wooden Room. A
+design number written to the contract by hand changes nothing a visitor sees. In the Legendary Room the frames of
+Legendary and Mythic fish glow (still with `prefers-reduced-motion`).
 
 ## Link previews
 
-The game is a single page with its rooms behind `#/…`. A crawler that builds a link preview does not run
-scripts and never sees the part after `#`, so changing meta tags in the page would do nothing. The smallest thing
-that works reliably is a real address that answers with the tags already in the HTML:
+The game is a single page with its rooms behind `#/…`. A crawler that builds a link preview does not run scripts
+and never sees the part after `#`, so changing meta tags in the page would do nothing. The smallest thing that
+works reliably is a real address that answers with the tags already in the HTML:
 
 - `/angler/0x…` is rewritten (`vercel.json`) to the function `api/share.js`, which returns a few lines of HTML:
   Open Graph and Twitter tags (title, description, picture) and a redirect to `#/angler/0x…` for a person.
-- The picture is drawn by the same function from the game's own pixel art (`src/game/fishPixels.ts`) and encoded
-  as PNG with `node:zlib`. No image library, no headless browser, no external service.
+- The function reads the room from the chain as above and keeps nothing. The picture is drawn from the game's own
+  pixel art (`src/game/fishPixels.ts`) and encoded as PNG with `node:zlib`: no image library, no headless browser,
+  no external service.
 - An unpublished room, an account without one, and a room that cannot be read right now all get the game's
   generic title and picture, with nothing about the owner.
 
-Networks keep their own copy of a preview once they have fetched it. After `Unpublish` this site stops serving
-the room at once, but a preview a network already stored may live on there for a while; that is outside this
-site's control and is the usual behaviour of link previews.
+This function is the only server-side part, and it is optional: without it (a static host) the game still shows
+every room, links are `…/#/angler/0x…`, and only the previews are missing. Networks keep their own copy of a
+preview once they have fetched it; after `Unpublish` this site stops serving the room at once, but a stored
+preview may live on at the network for a while.
 
-## Setting it up on Vercel
+## Deploying
 
-Until this is done the site works as before: rooms stay in the browser, the room line says so, and `/api/room`
-answers `not_configured`.
-
-1. **Create the store.** Vercel dashboard → the project → Storage → Create → Upstash → Redis. Pick the region
-   nearest to the functions, connect it to the project for Production (and Preview if wanted). The integration
-   adds `KV_REST_API_URL` and `KV_REST_API_TOKEN` to the project's environment. (An Upstash database created
-   directly at upstash.com works too: copy its REST URL and token into `UPSTASH_REDIS_REST_URL` and
-   `UPSTASH_REDIS_REST_TOKEN`.)
-2. **Create the session secret.** Generate one locally and add it as `TROPHY_ROOM_SESSION_SECRET` (Production,
-   marked Sensitive):
-
-   ```bash
-   openssl rand -hex 32
-   ```
-
-3. **Redeploy** (environment variables apply to new deployments only).
-4. **Check.** `https://<site>/api/room?address=0x0000000000000000000000000000000000000001` answers
-   `{"address":"0x…","published":false}`. In the game, the room line offers `Sync across devices`.
-
-### Environment
-
-| Variable | Needed | What |
-| --- | --- | --- |
-| `KV_REST_API_URL`, `KV_REST_API_TOKEN` | yes (or the `UPSTASH_REDIS_REST_*` pair) | the store |
-| `TROPHY_ROOM_SESSION_SECRET` | yes | at least 32 characters; signs the sessions. Changing it signs everybody out and loses nothing |
-| `TROPHY_ROOM_CHAIN_ID` | no (20994) | the chain whose deployment (`deployments/*.json`) is served |
-| `TROPHY_ROOM_RPC_URL` | no | an RPC other than the chain's public one |
-| `TROPHY_ROOM_SESSION_DAYS` | no (30) | how long a session lasts, 1 to 90 |
-| `TROPHY_ROOM_ALLOW_ORIGIN` | no | other origins that may use the service, comma separated (a game hosted elsewhere) |
-| `TROPHY_ROOM_SHARE_PAGES` | no | `0` on a host without the `/angler/…` rewrite: links then point at `#/angler/…` |
-| `TROPHY_ROOM_FILE` | development only | the JSON file store |
-| `VITE_TROPHY_ROOM_API` (build time) | no (`/api/room`) | where the page finds the service, for a game hosted apart from it. Cross-site hosting also needs the cookie to be allowed by the browser; same-origin is the supported setup |
-
-None of these is a wallet key. Nothing here can move funds or sign for a player.
-
-### On this machine
+Nothing to provision: no database, no secret, no environment variable is required.
 
 ```bash
-TROPHY_ROOM_FILE=.rooms/rooms.json TROPHY_ROOM_SESSION_SECRET=$(openssl rand -hex 32) TROPHY_ROOM_ALLOW_ORIGIN=http://localhost:5173 pnpm api:dev
+forge script script/TrophyRooms.s.sol --sig "deploy()" --rpc-url fluent_testnet --broadcast --private-key <any funded key>
 ```
 
 ```bash
-DAILY_REWARD_PROXY=http://127.0.0.1:8787 pnpm exec vite --port 5173 --strictPort
+pnpm sync
 ```
 
-The dev server forwards `/api/*` and `/angler/0x…` to the local functions. `.rooms/` is ignored by git.
+The script (run in `contracts/`) writes `trophyRooms` to `deployments/<chainId>.json` and refuses to run where
+one is already recorded: a second deployment would start every room from nothing. `pnpm sync` (in `web/`) gives
+the page the address and the ABI; then `pnpm build:api` and publish the page. On a network without the contract
+the game works as before, with rooms in the browser.
+
+Optional settings of the share function: `TROPHY_ROOM_CHAIN_ID` (default 20994) and `TROPHY_ROOM_RPC_URL` (an RPC
+other than the chain's public one).
 
 ## Limits and what is not done
 
-- A room keeps at most 2,000 fish (`MAX_SAVED`); one request adds or removes at most 500.
-- Sessions are stateless: `logout` clears the cookie, and there is no server-side list of sessions to revoke one
-  by one. Rotating the secret ends them all.
-- The request limits (120 a minute per client, 12 sign-ins) are kept in the function's memory, per instance: a
-  brake, not a wall.
-- A public view reads the chain. If the RPC is down, rooms answer "try again" instead of showing old data.
-- The room shows what the account holds. The star still does not lock the NFT (as before): a fish traded outside
-  the game leaves the room by itself.
+- A room keeps at most 256 fish (`MAX_SAVED` in the contract); one transaction adds or removes at most 100
+  (about 53k gas per fish saved).
+- Every change is a transaction: it needs the wallet's confirmation and gas, like a cast. Stars given in quick
+  succession go as one.
+- A star still does not lock the NFT (as before): a fish traded outside the game leaves the room by itself.
+- The contract is not upgradeable. Changing its rules means a new contract and rooms that start empty.
 
 ## Backlog (documented, not built)
 
-These were considered and deliberately left out of this change. None of them needs a contract.
+These were considered and deliberately left out. None of them needs a change to the game.
 
-- **Admire**: a signed-in visitor leaves one "admire" on a room or a fish. Needs a counter per room with one mark
-  per account (a set, or a HyperLogLog), the same session as above, and a decision about showing counts
-  ("do not display invented statistics" means the number must come from the store, never from the page).
-- **Featured collections**: a hand-picked or rule-picked row of rooms on the landing page. Needs an index of
-  published rooms (today there is none on purpose: rooms are found by address only), and moderation of what is
-  featured.
+- **Admire**: a signed-in visitor leaves one "admire" on a room: a small contract (or a function here) with one
+  mark per account and a counter. The number shown must come from the chain, never from the page.
+- **Featured collections**: a row of rooms on the landing page. Rooms are found by address only today; a list of
+  published rooms can be built from the `Published` events, and what is featured needs moderation.
 - **Public trophy achievements**: badges on a public room for things the chain already proves (all species of a
   water, a Mythic, a season's prize fish). Read-only from `playerView`; the only work is the design.
-- **Friends / following**: a private list of accounts whose rooms a player wants to find again. Kept per account
-  in the same store. A public follower graph, feeds and notifications are a social network and stay out.
+- **Friends / following**: a list of accounts whose rooms a player wants to find again, kept in the browser or
+  onchain. A public follower graph, feeds and notifications are a social network and stay out.

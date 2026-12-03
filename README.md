@@ -10,6 +10,7 @@ Hypothesis results for the first version are in **[REPORT.md](REPORT.md)**; the 
 |---|---|
 | `contracts/` | Foundry project: `FishingGame` and `Tournaments` (both behind upgradeable proxies), `FightVerifier`, `BottlePool`, `GameLens`, `FishNFT`, `PearlToken`, `PearlExchange`, `Marketplace`, `DailyRewards`, `SeasonHunt` with its randomness beacons + 290 tests (7 of them on a fork of the live network), upgrade tooling ([UPGRADES.md](contracts/UPGRADES.md)) |
 | `contracts/script/Water.s.sol` | pausing and resuming casts before a change of rules ("Still water" in UPGRADES.md) |
+| `contracts/src/TrophyRooms.sol`, `contracts/script/TrophyRooms.s.sol` | the Trophy Rooms: a contract of its own where an angler keeps the fish they saved, a room design and whether the room is public. The game does not know it; it has no owner and nothing to configure. See [web/TROPHY_ROOM.md](web/TROPHY_ROOM.md) |
 | `contracts/script/SeasonHunt.s.sol`, `contracts/script/seasons/` | deploying the hunt, announcing and funding a season or a weekly season of three hunts; a season is a JSON file, a week is one in `seasons/weeks/` |
 | `contracts/script/GameSetup.sol` | catalog: species, locations, rods, lures, special fish, achievements, config |
 | `sim/` | model of the first version's formulas and an agent-based economy simulation (Python) |

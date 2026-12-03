@@ -1,53 +1,74 @@
 import { describe, expect, it } from 'vitest';
-import { verifyMessage } from 'viem';
-import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
-import type { RoomFish } from '../game/room';
-import type { RoomChain, RoomService } from '../server/room';
-import { createRoomHandler, type RoomSetup } from '../server/roomHttp';
-import { memoryStore } from '../server/roomStore';
-import { createRoomSync, type ApiAnswer, type SyncDeps } from './roomSync';
+import { MAX_SAVED, type OnchainRoom, type RoomDesign } from '../game/room';
+import { createRoomSync, type RoomCall, type SyncDeps } from './roomSync';
 
-const ORIGIN = 'https://fishing.example';
-const fish = (id: number): RoomFish => ({ id: String(id), speciesId: id % 30, weight: 400 + id, quality: 2, locationId: 0, caughtAt: 1_700_000_000 + id, value: 3 });
-
-/** The real service (rules, HTTP, cookies) over a store and a chain in memory. */
-function server() {
-  const held = new Map<string, RoomFish[]>();
-  const progress = new Map<string, { species: number; legends: number }>();
-  const net = { down: false, configured: true };
-  const chain: RoomChain = {
-    chainId: 20994,
-    collection: '0x00000000000000000000000000000000000000f1',
-    keepnet: async (o) => held.get(o) ?? [],
-    progress: async (o) => ({ ...(progress.get(o) ?? { species: 0, legends: 0 }), best: null, bests: {} }),
-    verify: (address, message, signature) => verifyMessage({ address, message, signature }),
+/**
+ * The Trophy Rooms contract and the fish collection, as far as a room is concerned, in memory: the same rules as
+ * contracts/src/TrophyRooms.sol (a fish is saved only by its holder, anything can be removed, removals first, a
+ * room has a limit, one account never writes another's room).
+ */
+function chain() {
+  const holder = new Map<string, string>();
+  const rooms = new Map<string, { ids: string[]; published: boolean; design: RoomDesign; updatedAt: number }>();
+  const net = { down: false, deployed: true };
+  let clock = 1_800_000_000;
+  const roomOf = (a: string) => {
+    if (!rooms.has(a)) rooms.set(a, { ids: [], published: false, design: 'wood', updatedAt: 0 });
+    return rooms.get(a)!;
   };
-  const service: RoomService = { store: memoryStore(), chain, secret: 'a-test-secret-that-is-long-enough-000', now: () => Date.now(), sessionSeconds: 3_600, challengeSeconds: 300 };
-  const conf: RoomSetup = { service, allowOrigins: [], sharePages: true };
-  const handler = createRoomHandler(() => (net.configured ? conf : null), { perClient: 10_000, signIns: 10_000 });
-  return { held, progress, net, handler, service };
+  return {
+    net,
+    /** The fish `a` holds from now on. */
+    give: (a: string, ...ids: string[]): void => ids.forEach((id) => void holder.set(id, a)),
+    /** The fish is sold: nobody holds it. */
+    burn: (id: string): void => void holder.delete(id),
+    onchain: (a: string): string[] => [...roomOf(a).ids].sort((x, y) => Number(x) - Number(y)),
+    room: roomOf,
+    async read(a: string): Promise<OnchainRoom | null> {
+      if (net.down) throw new Error('rpc down');
+      if (!net.deployed) return null;
+      const r = roomOf(a);
+      return { published: r.published, design: r.design, updatedAt: r.updatedAt, saved: [...r.ids], held: r.ids.filter((id) => holder.get(id) === a) };
+    },
+    /** A transaction of `sender`: all of its calls, or none. */
+    send(sender: string, calls: RoomCall[]): void {
+      const r = roomOf(sender);
+      const next = { ...r, ids: [...r.ids] };
+      for (const c of calls) {
+        if (c.do === 'update') {
+          next.ids = next.ids.filter((id) => !c.remove.includes(id));
+          for (const id of c.add) {
+            if (next.ids.includes(id) || holder.get(id) !== sender) continue;
+            if (next.ids.length === MAX_SAVED) throw new Error('RoomFull');
+            next.ids.push(id);
+          }
+        } else if (c.do === 'publish') next.published = c.published;
+        else next.design = c.design;
+      }
+      next.updatedAt = ++clock;
+      rooms.set(sender, next);
+    },
+  };
 }
 
-/** A browser: its own storage, its own cookies, its own list of stars, talking to the server. */
-function browser(srv: ReturnType<typeof server>, acc: ReturnType<typeof privateKeyToAccount>, stars: string[] = []) {
+/** A browser: its own storage and its own list of stars, with the account's wallet in it. */
+function browser(net: ReturnType<typeof chain>, me: string, stars: string[] = []) {
   const kv = new Map<string, string>();
-  const jar = { cookie: '' };
-  const saved = new Map<string, string[]>([[acc.address.toLowerCase(), [...stars]]]);
+  const saved = new Map<string, string[]>([[me, [...stars]]]);
   const told: string[] = [];
-  const sent: Record<string, unknown>[] = [];
+  const txs: RoomCall[][] = [];
   const queued: (() => void)[] = [];
-  const will = { refuse: false };
+  const wallet = { refuse: false, account: me };
   const deps: SyncDeps = {
-    async api<T>(body: Record<string, unknown>): Promise<ApiAnswer<T>> {
-      sent.push(body);
-      if (srv.net.down) return { ok: false, status: 0, code: 'offline', message: 'offline' };
-      const res = await srv.handler(new Request(`${ORIGIN}/api/room`, { method: 'POST', headers: { 'content-type': 'application/json', origin: ORIGIN, 'x-trophy-room': '1', cookie: jar.cookie }, body: JSON.stringify(body) }));
-      const set = res.headers.get('set-cookie');
-      if (set) jar.cookie = set.split(';')[0];
-      const data = (await res.json()) as { error?: { code: string; message: string } };
-      return res.ok ? { ok: true, data: data as T } : { ok: false, status: res.status, code: data.error?.code ?? 'failed', message: data.error?.message ?? 'failed' };
+    read: (a) => net.read(a),
+    async write(a, calls) {
+      if (wallet.refuse) throw new Error('you rejected the transaction');
+      if (net.net.down) throw new Error('the network cannot be reached');
+      // the wallet signs as the account it holds, whatever the page asks
+      if (wallet.account !== a) throw new Error('The wallet changed');
+      net.send(wallet.account, calls);
+      txs.push(calls);
     },
-    sign: (message) => (will.refuse ? Promise.reject(new Error('rejected')) : acc.signMessage({ message })),
     kv: { getItem: (k) => kv.get(k) ?? null, setItem: (k, v) => void kv.set(k, v) },
     localSaved: (a) => saved.get(a) ?? [],
     adopt: (a, ids) => void saved.set(a, ids),
@@ -57,215 +78,310 @@ function browser(srv: ReturnType<typeof server>, acc: ReturnType<typeof privateK
     scope: '20994:0xf1',
   };
   const sync = createRoomSync(deps);
-  const me = acc.address.toLowerCase();
   /** Stars or unstars here, as the game does: this browser's list first, then the note. */
   const star = (id: string, on = true): void => {
     const now = saved.get(me) ?? [];
     saved.set(me, on ? [...new Set([...now, id])] : now.filter((x) => x !== id));
     sync.note(me, on ? [id] : [], on ? [] : [id]);
   };
-  /** Lets the queued requests go out and waits for them. */
+  /** Lets the burst timer fire and waits for what it started. */
   const settle = async (): Promise<void> => {
-    while (queued.length) queued.shift()!();
-    await sync.retry().catch(() => undefined);
+    while (queued.length) {
+      queued.shift()!();
+      await sync.watch(me);
+    }
   };
-  return { sync, me, saved: () => [...(saved.get(me) ?? [])].sort((a, b) => Number(a) - Number(b)), star, settle, told, sent, jar, will, kv };
+  return { sync, me, saved: () => [...(saved.get(me) ?? [])].sort((a, b) => Number(a) - Number(b)), star, settle, told, txs, wallet, kv, queued };
 }
 
-const account = () => privateKeyToAccount(generatePrivateKey());
+const A = '0x00000000000000000000000000000000000000a1';
+const B = '0x00000000000000000000000000000000000000b2';
 
-describe('keeping a Trophy Room for the account', () => {
-  it('asks the player for nothing until they ask to sync', async () => {
-    const srv = server();
-    const acc = account();
-    srv.held.set(acc.address.toLowerCase(), [fish(1)]);
-    const b = browser(srv, acc, ['1']);
-    await b.sync.watch(b.me);
-    expect(b.sync.view().status).toBe('local');
-    expect(b.sent.map((s) => s.op)).toEqual(['state']);
-    expect(b.saved()).toEqual(['1']);
-  });
-
-  it('moves this browser’s stars to the account on the first sync, and merges them with the account’s', async () => {
-    const srv = server();
-    const acc = account();
-    srv.held.set(acc.address.toLowerCase(), [fish(1), fish(2), fish(3)]);
-    const phone = browser(srv, acc, ['3']);
-    await phone.sync.watch(phone.me);
-    await phone.sync.connect();
-    // the laptop starred other fish long ago, in its own localStorage
-    const laptop = browser(srv, acc, ['1', '2']);
-    await laptop.sync.watch(laptop.me);
-    await laptop.sync.connect();
-    expect(laptop.sync.view()).toMatchObject({ status: 'synced', linked: true, pending: 0 });
-    expect(laptop.saved()).toEqual(['1', '2', '3']);
-    // and the phone has them the next time it looks
-    const phoneAgain = browser(srv, acc, ['3']);
-    phoneAgain.jar.cookie = phone.jar.cookie;
-    for (const [k, v] of phone.kv) phoneAgain.kv.set(k, v);
-    await phoneAgain.sync.watch(phoneAgain.me);
-    expect(phoneAgain.saved()).toEqual(['1', '2', '3']);
-  });
-
-  it('carries a star and its removal from one device to the other', async () => {
-    const srv = server();
-    const acc = account();
-    srv.held.set(acc.address.toLowerCase(), [fish(1), fish(2)]);
-    const a = browser(srv, acc, ['1']);
-    await a.sync.watch(a.me);
-    await a.sync.connect();
-    const b = browser(srv, acc);
-    await b.sync.watch(b.me);
-    await b.sync.connect();
-    expect(b.saved()).toEqual(['1']);
+describe('keeping a Trophy Room onchain', () => {
+  it('sends nothing until the player chooses to keep the room onchain', async () => {
+    const net = chain();
+    net.give(A, '1', '2');
+    const b = browser(net, A, ['1']);
+    await b.sync.watch(A);
+    expect(b.sync.view()).toMatchObject({ status: 'local', linked: false, pending: 0 });
     b.star('2');
-    b.star('1', false);
     await b.settle();
-    expect(b.sync.view().pending).toBe(0);
-    await a.sync.retry();
-    expect(a.saved()).toEqual(['2']);
+    expect(b.txs).toEqual([]);
+    expect(net.onchain(A)).toEqual([]);
+    expect(b.saved()).toEqual(['1', '2']);
+  });
+
+  it('moves this browser’s stars onchain in one transaction when the player asks', async () => {
+    const net = chain();
+    net.give(A, '1', '2', '3');
+    const b = browser(net, A, ['1', '3']);
+    await b.sync.watch(A);
+    await b.sync.connect();
+    expect(b.txs).toEqual([[{ do: 'update', add: ['1', '3'], remove: [] }]]);
+    expect(net.onchain(A)).toEqual(['1', '3']);
+    expect(b.sync.view()).toMatchObject({ status: 'synced', linked: true, pending: 0, published: false });
+    expect(b.saved()).toEqual(['1', '3']);
+  });
+
+  it('gives a second device the account’s room without asking, and sends nothing from it unasked', async () => {
+    const net = chain();
+    net.give(A, '1', '2', '3');
+    const phone = browser(net, A, ['3']);
+    await phone.sync.watch(A);
+    await phone.sync.connect();
+    // the laptop starred other fish long ago, in its own storage
+    const laptop = browser(net, A, ['1', '2']);
+    await laptop.sync.watch(A);
+    expect(laptop.txs).toEqual([]);
+    expect(laptop.sync.view()).toMatchObject({ status: 'synced', linked: true, pending: 2 });
+    // it shows the account's fish and its own, which are still to be sent
+    expect(laptop.saved()).toEqual(['1', '2', '3']);
+    expect(net.onchain(A)).toEqual(['3']);
+    // the player sends them
+    await laptop.sync.retry();
+    expect(laptop.txs).toEqual([[{ do: 'update', add: ['1', '2'], remove: [] }]]);
+    expect(net.onchain(A)).toEqual(['1', '2', '3']);
+    expect(laptop.sync.view().pending).toBe(0);
+    // and the phone has them the next time it looks
+    await phone.sync.refresh();
+    expect(phone.saved()).toEqual(['1', '2', '3']);
+  });
+
+  it('sends a star given later as a transaction, a burst of them as one', async () => {
+    const net = chain();
+    net.give(A, '1', '2', '3', '4');
+    const b = browser(net, A, ['1']);
+    await b.sync.watch(A);
+    await b.sync.connect();
+    b.star('2');
+    b.star('3');
+    b.star('1', false);
+    expect(b.sync.view().pending).toBe(3);
+    expect(b.queued.length).toBe(1);
+    await b.settle();
+    expect(b.txs[1]).toEqual([{ do: 'update', add: ['2', '3'], remove: ['1'] }]);
+    expect(net.onchain(A)).toEqual(['2', '3']);
+    expect(b.sync.view()).toMatchObject({ status: 'synced', pending: 0 });
+    // a star given and taken back before it was sent is no transaction at all
+    b.star('4');
+    b.star('4', false);
+    await b.settle();
+    expect(b.txs.length).toBe(2);
   });
 
   it('keeps what both devices did when they change the room at once', async () => {
-    const srv = server();
-    const acc = account();
-    srv.held.set(acc.address.toLowerCase(), [fish(1), fish(2), fish(3)]);
-    const a = browser(srv, acc);
-    const b = browser(srv, acc);
-    for (const d of [a, b]) {
-      await d.sync.watch(d.me);
-      await d.sync.connect();
-    }
-    a.star('1');
-    b.star('2');
-    await Promise.all([a.settle(), b.settle()]);
-    await a.sync.retry();
-    await b.sync.retry();
-    expect(a.saved()).toEqual(['1', '2']);
-    expect(b.saved()).toEqual(['1', '2']);
+    const net = chain();
+    net.give(A, '1', '2', '3', '4');
+    const phone = browser(net, A, ['1', '2']);
+    await phone.sync.watch(A);
+    await phone.sync.connect();
+    const laptop = browser(net, A);
+    await laptop.sync.watch(A);
+    expect(laptop.saved()).toEqual(['1', '2']);
+    // both act on the room they see, neither knows of the other
+    phone.star('3');
+    laptop.star('4');
+    laptop.star('1', false);
+    await phone.settle();
+    await laptop.settle();
+    expect(net.onchain(A)).toEqual(['2', '3', '4']);
+    expect(laptop.saved()).toEqual(['2', '3', '4']);
+    await phone.sync.refresh();
+    expect(phone.saved()).toEqual(['2', '3', '4']);
   });
 
-  it('loses nothing when the service cannot be reached, and sends it later', async () => {
-    const srv = server();
-    const acc = account();
-    srv.held.set(acc.address.toLowerCase(), [fish(1), fish(2)]);
-    const b = browser(srv, acc, ['1']);
-    await b.sync.watch(b.me);
+  it('loses nothing when the player refuses the transaction, and sends it when they try again', async () => {
+    const net = chain();
+    net.give(A, '1', '2');
+    const b = browser(net, A, ['1']);
+    await b.sync.watch(A);
     await b.sync.connect();
-    srv.net.down = true;
+    b.wallet.refuse = true;
     b.star('2');
     await b.settle();
     expect(b.sync.view().status).toBe('error');
-    expect(b.sync.view().error).toMatch(/kept in this browser/);
+    expect(b.sync.view().error).toContain('you rejected the transaction');
     expect(b.sync.view().pending).toBe(1);
+    // still starred here, not onchain
     expect(b.saved()).toEqual(['1', '2']);
-    srv.net.down = false;
+    expect(net.onchain(A)).toEqual(['1']);
+    b.wallet.refuse = false;
     await b.sync.retry();
+    expect(net.onchain(A)).toEqual(['1', '2']);
     expect(b.sync.view()).toMatchObject({ status: 'synced', pending: 0 });
-    const other = browser(srv, acc);
-    await other.sync.watch(other.me);
-    await other.sync.connect();
-    expect(other.saved()).toEqual(['1', '2']);
   });
 
-  it('does not empty this browser’s room when the first sync fails', async () => {
-    const srv = server();
-    const acc = account();
-    srv.held.set(acc.address.toLowerCase(), [fish(1)]);
-    const b = browser(srv, acc, ['1']);
-    await b.sync.watch(b.me);
-    // signed in, and then the service goes away before the first sync
-    const realApi = b.sync;
-    srv.net.down = false;
-    await realApi.connect();
-    expect(b.saved()).toEqual(['1']);
-    const c = browser(srv, acc, ['1']);
-    srv.net.down = true;
-    await c.sync.watch(c.me);
-    await c.sync.connect();
-    expect(c.sync.view().linked).toBe(false);
-    expect(c.saved()).toEqual(['1']);
+  it('keeps a change made before the page was closed, and offers it again without sending it', async () => {
+    const net = chain();
+    net.give(A, '1', '2');
+    const b = browser(net, A, ['1']);
+    await b.sync.watch(A);
+    await b.sync.connect();
+    b.star('2');
+    // the page is closed before the burst timer fires; the same browser opens again
+    const again = browser(net, A, b.saved());
+    for (const [k, v] of b.kv) again.kv.set(k, v);
+    await again.sync.watch(A);
+    expect(again.txs).toEqual([]);
+    expect(again.sync.view()).toMatchObject({ status: 'synced', pending: 1 });
+    expect(again.saved()).toEqual(['1', '2']);
+    await again.sync.retry();
+    expect(net.onchain(A)).toEqual(['1', '2']);
   });
 
-  it('stays local when the player refuses to sign, and sends nothing but the request for a challenge', async () => {
-    const srv = server();
-    const acc = account();
-    const b = browser(srv, acc, ['1']);
-    await b.sync.watch(b.me);
-    b.will.refuse = true;
+  it('leaves the room in this browser when the first save is refused', async () => {
+    const net = chain();
+    net.give(A, '1');
+    const b = browser(net, A, ['1']);
+    await b.sync.watch(A);
+    b.wallet.refuse = true;
     await b.sync.connect();
     expect(b.sync.view()).toMatchObject({ status: 'local', linked: false });
-    expect(b.sent.map((s) => s.op)).toEqual(['state', 'challenge']);
     expect(b.saved()).toEqual(['1']);
+    expect(net.onchain(A)).toEqual([]);
+    // and a later star is not sent behind the player's back
+    b.star('1', false);
+    await b.settle();
+    expect(b.txs).toEqual([]);
   });
 
-  it('is this browser’s room, as before, where the service is not switched on', async () => {
-    const srv = server();
-    srv.net.configured = false;
-    const acc = account();
-    const b = browser(srv, acc, ['1']);
-    await b.sync.watch(b.me);
+  it('does not empty this browser’s room when the chain cannot be read', async () => {
+    const net = chain();
+    net.give(A, '1', '2');
+    const b = browser(net, A, ['1']);
+    await b.sync.watch(A);
+    await b.sync.connect();
+    const again = browser(net, A, ['1']);
+    for (const [k, v] of b.kv) again.kv.set(k, v);
+    net.net.down = true;
+    await again.sync.watch(A);
+    expect(again.sync.view().status).toBe('error');
+    expect(again.saved()).toEqual(['1']);
+    // a browser that never kept a room onchain is simply local, with no error to show
+    const fresh = browser(net, A, ['2']);
+    await fresh.sync.watch(A);
+    expect(fresh.sync.view()).toMatchObject({ status: 'local', error: undefined });
+    expect(fresh.saved()).toEqual(['2']);
+  });
+
+  it('is this browser’s room, as before, on a network without the contract', async () => {
+    const net = chain();
+    net.net.deployed = false;
+    net.give(A, '1');
+    const b = browser(net, A, ['1']);
+    await b.sync.watch(A);
     expect(b.sync.view().status).toBe('unavailable');
-    b.star('2');
-    expect(b.saved()).toEqual(['1', '2']);
-    expect(b.sent.map((s) => s.op)).toEqual(['state']);
-  });
-
-  it('lets a star on a fish the account no longer holds go, and says so', async () => {
-    const srv = server();
-    const acc = account();
-    srv.held.set(acc.address.toLowerCase(), [fish(1)]);
-    const b = browser(srv, acc, ['1', '7']);
-    await b.sync.watch(b.me);
     await b.sync.connect();
+    expect(b.txs).toEqual([]);
+    expect(await b.sync.setPublished(true)).toBe(false);
     expect(b.saved()).toEqual(['1']);
-    expect(b.told.join(' ')).toMatch(/no longer in this account/);
   });
 
-  it('does not hand one account’s room to another when the wallet is switched', async () => {
-    const srv = server();
-    const first = account();
-    const second = account();
-    srv.held.set(first.address.toLowerCase(), [fish(1)]);
-    srv.held.set(second.address.toLowerCase(), [fish(2)]);
-    const b = browser(srv, first, ['1']);
-    await b.sync.watch(b.me);
+  it('lets a fish the account no longer holds go, and clears it out of the list with the next change', async () => {
+    const net = chain();
+    net.give(A, '1', '2', '3');
+    const b = browser(net, A, ['1', '2']);
+    await b.sync.watch(A);
     await b.sync.connect();
-    // the same browser, the same cookie, another account
-    const other = second.address.toLowerCase();
-    await b.sync.watch(other);
-    expect(b.sync.view()).toMatchObject({ address: other, status: 'local', linked: false, published: false });
-    expect(b.sent.at(-1)).toMatchObject({ op: 'state', address: other });
+    net.burn('2');
+    await b.sync.refresh();
+    // the sold fish is not shown, though the contract still lists it
+    expect(b.saved()).toEqual(['1']);
+    expect(net.onchain(A)).toEqual(['1', '2']);
+    b.star('3');
+    await b.settle();
+    expect(b.txs[1]).toEqual([{ do: 'update', add: ['3'], remove: ['2'] }]);
+    expect(net.onchain(A)).toEqual(['1', '3']);
   });
 
-  it('publishes and unpublishes only a room that is the account’s', async () => {
-    const srv = server();
-    const acc = account();
-    srv.held.set(acc.address.toLowerCase(), [fish(1)]);
-    const b = browser(srv, acc, ['1']);
-    await b.sync.watch(b.me);
+  it('says so when a star was for a fish that left the account before it was sent', async () => {
+    const net = chain();
+    net.give(A, '1', '2');
+    const b = browser(net, A, ['1']);
+    await b.sync.watch(A);
+    await b.sync.connect();
+    b.star('2');
+    net.burn('2');
+    await b.settle();
+    expect(net.onchain(A)).toEqual(['1']);
+    expect(b.saved()).toEqual(['1']);
+    expect(b.told.join(' ')).toContain('no longer in this account');
+    expect(b.sync.view().pending).toBe(0);
+  });
+
+  it('does not write one account’s room with another’s wallet when the wallet is switched', async () => {
+    const net = chain();
+    net.give(A, '1', '2');
+    net.give(B, '7');
+    const b = browser(net, A, ['1']);
+    await b.sync.watch(A);
+    await b.sync.connect();
+    b.star('2');
+    // the wallet is switched before the burst timer fires
+    b.wallet.account = B;
+    await b.sync.watch(B);
+    while (b.queued.length) b.queued.shift()!();
+    await b.sync.watch(B);
+    expect(net.onchain(A)).toEqual(['1']);
+    expect(net.onchain(B)).toEqual([]);
+    expect(b.sync.view()).toMatchObject({ address: B, status: 'local' });
+  });
+
+  it('sends a large room in several transactions and stops at the room’s limit', async () => {
+    const net = chain();
+    const ids = Array.from({ length: MAX_SAVED + 5 }, (_, i) => String(i + 1));
+    net.give(A, ...ids);
+    const b = browser(net, A, ids);
+    await b.sync.watch(A);
+    await b.sync.connect();
+    expect(b.txs.length).toBe(Math.ceil(MAX_SAVED / 100));
+    expect(net.onchain(A).length).toBe(MAX_SAVED);
+    expect(b.saved().length).toBe(MAX_SAVED);
+    expect(b.told.join(' ')).toContain(`keeps ${MAX_SAVED} fish`);
+    expect(b.sync.view()).toMatchObject({ status: 'synced', pending: 0 });
+  });
+
+  it('publishes and unpublishes with a transaction of the account, what was waiting first', async () => {
+    const net = chain();
+    net.give(A, '1', '2');
+    const b = browser(net, A, ['1']);
+    await b.sync.watch(A);
+    // a room that is this browser's only cannot be published
     expect(await b.sync.setPublished(true)).toBe(false);
     await b.sync.connect();
+    b.star('2');
     expect(await b.sync.setPublished(true)).toBe(true);
-    expect(b.sync.view()).toMatchObject({ published: true, shareUrl: `${ORIGIN}/angler/${b.me}` });
+    expect(b.txs.slice(1)).toEqual([[{ do: 'update', add: ['2'], remove: [] }], [{ do: 'publish', published: true }]]);
+    expect(net.room(A).published).toBe(true);
+    expect(b.sync.view().published).toBe(true);
+    b.wallet.refuse = true;
+    expect(await b.sync.setPublished(false)).toBe(false);
+    expect(b.sync.view().published).toBe(true);
+    expect(b.told.join(' ')).toContain('Nothing was changed');
+    b.wallet.refuse = false;
     expect(await b.sync.setPublished(false)).toBe(true);
-    expect(b.sync.view().published).toBe(false);
+    expect(net.room(A).published).toBe(false);
   });
 
-  it('takes a design chosen in this browser to the account, if the chain agrees it is unlocked', async () => {
-    const srv = server();
-    const acc = account();
-    srv.progress.set(acc.address.toLowerCase(), { species: 12, legends: 0 });
-    const b = browser(srv, acc);
-    await b.sync.watch(b.me);
+  it('takes a design only if the account has unlocked it, and onchain with the room', async () => {
+    const net = chain();
+    net.give(A, '1');
+    const b = browser(net, A, ['1']);
+    await b.sync.watch(A);
     expect(await b.sync.setDesign('legend', { species: 12, legends: 0 })).toBe(false);
+    // chosen while the room is local: kept here
     expect(await b.sync.setDesign('master', { species: 12, legends: 0 })).toBe(true);
     expect(b.sync.view().design).toBe('master');
+    expect(b.txs).toEqual([]);
+    // and it goes with the room, in the same transaction
     await b.sync.connect();
-    expect(b.sync.view()).toMatchObject({ status: 'synced', design: 'master', unlocked: ['wood', 'master'] });
-    // the service, not the page, refuses a design that is not unlocked
-    expect(await b.sync.setDesign('legend', { species: 99, legends: 9 })).toBe(false);
-    expect(b.sync.view().design).toBe('master');
-    expect(b.told.join(' ')).toMatch(/not unlocked/);
+    expect(b.txs).toEqual([[{ do: 'update', add: ['1'], remove: [] }, { do: 'design', design: 'master' }]]);
+    expect(net.room(A).design).toBe('master');
+    // once onchain a change of design is a transaction of its own
+    expect(await b.sync.setDesign('legend', { species: 20, legends: 1 })).toBe(true);
+    expect(net.room(A).design).toBe('legend');
+    expect(b.sync.view().design).toBe('legend');
+    expect(await b.sync.setDesign('legend', { species: 20, legends: 1 })).toBe(true);
+    expect(b.txs.length).toBe(2);
   });
 });

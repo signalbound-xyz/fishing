@@ -1,10 +1,10 @@
 /**
  * An angler's public Trophy Room: `#/angler/0x…`. Anybody may open it, signed in or not, and it asks for nothing.
  *
- * What is drawn is what the Trophy Room service answers (play/room.ts, server/room.ts): the fish the owner saved
- * and holds right now, as the chain describes them, in the design the owner has unlocked and chosen. A room that
- * is not published shows nothing of its owner, whoever asks; the owner changes theirs in the Collection, never
- * here, so this page has no control a visitor could misuse.
+ * What is drawn is read from the chain (play/room.ts, roomRead.ts): the fish the owner saved in the Trophy Rooms
+ * contract and holds right now, as the game's contracts describe them, in the design the owner chose and has
+ * unlocked. A room that is not published is not drawn, whoever asks; the owner changes theirs in the Collection,
+ * never here, so this page has no control a visitor could misuse.
  */
 import { EXPLORER_URL } from '../../config';
 import { LOCATIONS, QUALITIES, SPECIES } from '../../game/content';
@@ -115,7 +115,7 @@ function header(address: string, room: PublicRoom, list: Trophy[]): HTMLElement 
   const best = room.records.overall;
   const design = designOf(room.design);
   const stat = (k: string, v: string, title?: string): HTMLElement => h('div', { class: 'ang-stat', title }, h('span', { class: 'k', text: k }), h('span', { class: 'v', text: v }));
-  const link = roomLink(address, room.shareUrl);
+  const link = roomLink(address);
   return h(
     'header',
     { class: 'ang-head' },
@@ -210,7 +210,7 @@ function body(): (HTMLElement | null)[] {
           : notice(`${shortAddr(address)} has no public Trophy Room`, 'This angler has not published a room, or has taken it down. Fish are only shown when their owner chooses to show them.'),
       ];
     case 'unavailable':
-      return [nav(), notice('Public Trophy Rooms are not open yet', 'This site does not keep public rooms right now. Trophies saved in the game stay with their owners.')];
+      return [nav(), notice('Trophy Rooms are not on this network yet', 'Public rooms live in a contract that is not deployed here. Trophies saved in the game stay with their owners.')];
     case 'error':
       return [nav(), notice('The Trophy Room could not be opened', answer.message, h('button', { class: 'btn btn-primary', text: 'Try again', attrs: { type: 'button' }, onclick: () => (ask(address, true), redraw()) }))];
     case 'room': {

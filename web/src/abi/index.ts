@@ -10,3 +10,4 @@ export { bottlePoolAbi } from '../generated/BottlePool';
 export { dailyRewardsAbi } from '../generated/DailyRewards';
 export { seasonHuntAbi } from '../generated/SeasonHunt';
 export { reelJudgeAbi } from '../generated/ReelJudge';
+export { trophyRoomsAbi } from '../generated/TrophyRooms';

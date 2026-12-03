@@ -9,8 +9,9 @@
  * A large room is drawn a page at a time (`pageOf`), so hundreds of trophies are never in the page at once.
  *
  * Above the wall is the room's desk: the design it wears (cosmetic, unlocked by what the account has discovered),
- * whether the room is kept for the account or for this browser only, and whether it is public (play/room.ts). The
- * public room of an account is another page (ui/angler.ts), drawn with the same frames.
+ * whether the room is kept onchain for the account or in this browser only, and whether it is public
+ * (play/room.ts, contracts/src/TrophyRooms.sol). The public room of an account is another page (ui/angler.ts),
+ * drawn with the same frames.
  */
 import { LOCATIONS, SPECIES } from '../../game/content';
 import { ALL, TROPHY_PAGE, defaultQuery, pageOf, trophiesOf, trophyFish, type TrophySort } from '../../game/favorites';
@@ -181,12 +182,9 @@ function localDesign(): RoomDesign {
   }
 }
 
-/** The design the player's own room wears right now. */
+/** The design the player's own room wears right now: the chosen one, if the account has unlocked it. */
 function myDesign(s: Save): RoomDesign {
-  const v = roomSync.view();
-  // once the room is the account's, the service has checked the unlock against the chain
-  if (CHAIN && v.status === 'synced') return v.design;
-  return wornDesign(CHAIN ? v.design : localDesign(), roomProgress(s));
+  return wornDesign(CHAIN ? roomSync.view().design : localDesign(), roomProgress(s));
 }
 
 function chooseDesign(d: RoomDesign, s: Save, rerender: () => void): void {
@@ -204,7 +202,7 @@ function chooseDesign(d: RoomDesign, s: Save, rerender: () => void): void {
 function designPicker(s: Save, rerender: () => void): HTMLElement {
   const worn = myDesign(s);
   const v = roomSync.view();
-  const mine = CHAIN && v.status === 'synced' && v.unlocked ? v.unlocked : designsFor(roomProgress(s));
+  const mine = designsFor(roomProgress(s));
   return h(
     'div',
     { class: 'room-designs', attrs: { role: 'group', 'aria-label': 'Room design' } },
@@ -240,15 +238,31 @@ function copyLink(text: string, what: string, rerender: () => void): void {
     .catch(() => toast(`Could not copy. ${text}`, 'info', 9000));
 }
 
+/** A chain is public: the player is told so before the first fish goes there. */
+async function keepOnchain(): Promise<void> {
+  const yes = await confirmDialog({
+    title: 'Keep your Trophy Room onchain?',
+    rows: [
+      ['What is recorded', 'which fish you saved, your room design, and whether the room is published'],
+      ['Who can read it', 'anyone. A chain is public, published or not: publishing only decides whether the game shows your room as a page'],
+      ['What it takes', 'one transaction now, and one whenever you save or remove a fish'],
+    ],
+    note: 'Your saved fish then follow your account to every device. Nothing changes for the fish themselves: they stay in your Keepnet.',
+    confirm: 'Keep onchain',
+    wordy: true,
+  });
+  if (yes) void roomSync.connect();
+}
+
 async function publish(): Promise<void> {
   const yes = await confirmDialog({
     title: 'Publish your Trophy Room?',
     rows: [
-      ['Anyone can see', 'the fish you saved: species, weight, quality, water and date'],
+      ['Your page shows', 'the fish you saved: species, weight, quality, water and date'],
       ['Also shown', 'your wallet address, your room design and which of those fish are your records'],
-      ['Never shown', 'fish you did not save, your balances, anything about your sign-in'],
+      ['Not shown', 'fish you did not save, and your balances'],
     ],
-    note: 'Fish you save or remove later appear in the public room or leave it by themselves. A fish you sell or transfer leaves it too. You can unpublish at any time.',
+    note: 'One transaction. Fish you save or remove later appear on the page or leave it by themselves, and a fish you sell or transfer leaves it too. You can unpublish at any time.',
     confirm: 'Publish',
     wordy: true,
   });
@@ -256,11 +270,15 @@ async function publish(): Promise<void> {
 }
 
 async function unpublish(): Promise<void> {
-  const yes = await confirmDialog({ title: 'Unpublish your Trophy Room?', note: 'The link stops showing your fish. Your saved fish and your design stay as they are, kept for your account.', confirm: 'Unpublish' });
-  if (yes && (await roomSync.setPublished(false))) toast('Your Trophy Room is private again.', 'info');
+  const yes = await confirmDialog({
+    title: 'Unpublish your Trophy Room?',
+    note: 'One transaction. The game stops showing your room as a page. Your saved fish and your design stay onchain for your account; what a chain has recorded stays readable there.',
+    confirm: 'Unpublish',
+  });
+  if (yes && (await roomSync.setPublished(false))) toast('Your Trophy Room has no public page any more.', 'info');
 }
 
-/** Whose room it is kept for, and whether anybody else may see it. */
+/** Where the room is kept, and whether it has a public page. */
 function account(rerender: () => void): HTMLElement | null {
   if (!CHAIN || !state.wallet) return null;
   const v = roomSync.view();
@@ -270,31 +288,27 @@ function account(rerender: () => void): HTMLElement | null {
   const act = (text: string, onclick: () => void, primary = false, disabled = false): HTMLElement => h('button', { class: `btn btn-sm${primary ? ' btn-primary' : ''}`, text, disabled, attrs: { type: 'button' }, onclick });
   switch (v.status) {
     case 'unavailable':
-      return line('', note('Kept in this browser for this account. Rooms that follow you across devices are not switched on here yet.'));
+      return line('', note('Kept in this browser for this account. Onchain Trophy Rooms are not on this network yet.'));
     case 'local':
       return line(
         '',
         h('span', { class: 'room-state', text: 'This browser only' }),
-        note(v.error ?? 'Sync to see the same Trophy Room on every device, and to publish it. You sign one message; it is not a transaction.'),
-        act(v.linked ? 'Sign in again' : 'Sync across devices', () => void roomSync.connect(), true),
+        note('Keep your Trophy Room onchain to have it on every device, and to publish it.'),
+        act('Keep it onchain', () => void keepOnchain(), true),
       );
-    case 'signing':
-      return line('', h('span', { class: 'room-state', text: 'Signing in…' }), note('Confirm the sign-in message in your wallet.'));
     case 'syncing':
-      return line('', h('span', { class: 'room-state', text: 'Syncing…' }), note('Sending your saved fish to your account.'));
+      return line('', h('span', { class: 'room-state', text: 'Saving onchain…' }), note('If your wallet asks, confirm the transaction.'));
     case 'error':
-      return line('warn', h('span', { class: 'room-state', text: 'Not synced' }), note(v.error ?? 'The last sync failed. Nothing was lost.'), act('Try again', () => void roomSync.retry(), true));
+      return line('warn', h('span', { class: 'room-state', text: 'Not saved onchain' }), note(v.error ?? 'The last transaction did not go through. Nothing was lost.'), act('Try again', () => void roomSync.retry(), true));
     case 'synced': {
-      const link = roomLink(me, v.shareUrl);
+      const link = roomLink(me);
+      const waiting = v.pending ? `${v.pending} ${v.pending === 1 ? 'change is' : 'changes are'} not onchain yet. ` : '';
       return line(
         v.published ? 'public' : '',
-        h('span', { class: 'room-state', text: v.published ? 'Public' : 'Synced · private' }),
-        note(
-          v.published
-            ? 'Anyone with the link sees the fish you saved here.'
-            : `The same on every device you sign in on${v.pending ? ' (saving…)' : ''}. Only you see it until you publish.`,
-        ),
-        v.published ? h('a', { class: 'btn btn-sm btn-primary', text: 'View public room', attrs: { href: roomHash(me) } }) : act('Publish my Trophy Room', () => void publish(), true, v.busy),
+        h('span', { class: 'room-state', text: v.published ? 'Public' : 'Onchain · not published' }),
+        note(waiting + (v.published ? 'Anyone with the link sees the fish you saved here.' : 'Kept onchain for your account: the same on every device. It has no public page until you publish.')),
+        v.pending ? act('Save onchain', () => void roomSync.retry(), !v.published) : null,
+        v.published ? h('a', { class: 'btn btn-sm btn-primary', text: 'View public room', attrs: { href: roomHash(me) } }) : act('Publish my Trophy Room', () => void publish(), !v.pending, v.busy),
         v.published ? act(Date.now() - copied < 2000 ? 'Copied' : 'Copy link', () => copyLink(link, 'Link', rerender)) : null,
         v.published ? act('Unpublish', () => void unpublish(), false, v.busy) : null,
       );
