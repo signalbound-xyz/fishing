@@ -704,6 +704,9 @@ contract UpgradeFromReleaseTest is TournamentsBase {
         return keccak256(abi.encode(_playerState(game, who), pearl.balanceOf(who)));
     }
 
+    /// @dev The mark of bob's earlier cast, kept here for the test below (its stack has no room for one more local).
+    bool internal earlierMark;
+
     /// @dev The season hunt is a contract of its own behind one slot of the game (`seasonHunt`). Release 002 had
     ///      no hook; since release 003 there is one, shut until the owner names the hunt. On a world played on the
     ///      released code the slot is empty; once the hunt is attached, a seasonal cast of a player who played on
@@ -775,6 +778,9 @@ contract UpgradeFromReleaseTest is TournamentsBase {
         // a hash of the randomness block under which the attempt hooks the target and the cast holds a fish; the
         // draw alone is refused, and the hit is recorded once bob has fought the fish and landed it
         uint256 fishBefore = fish.balanceOf(bob);
+        // bob's cast before this one was settled on the released code: unmarked up to release 005, marked from 006
+        // on when it landed a fish. Either way landing this cast leaves that mark as it was.
+        earlierMark = lens.landed(bob, hunt.castNonceOf(id, seq) - 1);
         for (uint256 i;; i++) {
             vm.setBlockhash(target, keccak256(abi.encode("hunt", i)));
             if (!hunt.outcome(id, seq, "")) continue;
@@ -785,7 +791,7 @@ contract UpgradeFromReleaseTest is TournamentsBase {
         }
         hunt.settle(id, seq, "");
         assertTrue(lens.landed(bob, hunt.castNonceOf(id, seq)));
-        assertFalse(lens.landed(bob, hunt.castNonceOf(id, seq) - 1), "a cast settled before this release reads as landed");
+        assertEq(lens.landed(bob, hunt.castNonceOf(id, seq) - 1), earlierMark, "landing a cast changed the mark of the cast before it");
 
         bytes32[5] memory now_ = [_still(alice), _still(carol), _still(dave), _still(erin), _still(frank)];
         for (uint256 i; i < 5; i++) assertEq(now_[i], others[i], "another player changed with the cast");

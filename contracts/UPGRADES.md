@@ -679,10 +679,14 @@ changed by this release.
 **Season Hunt** does not ask for a fight: a hit is decided by its draw alone. Tying the trophy and the prize to a
 fight needs a new hunt contract: SEASON_HUNT.md, "The reel fight and the hunt".
 
-## Release 006: landed casts are marked (prepared, not deployed)
+## Release 006: landed casts are marked
 
-**Not on any network.** In the source since December 2026; the next upgrade of the game would be this one. It
-needs the owner's go-ahead like every upgrade, and by itself it changes nothing a player can see.
+**On Fluent Testnet since 3 December 2026** (block 44,291,516), with the owner's go-ahead: implementation
+`0x26094aAcB2D18902481eAC95A7A76C1b442595E5`, built from commit `d97b66a`, `GameLens`
+`0x5822FD219D487965Cc37bb4e4b13615bb4703A54`. Casting was paused for 65 blocks (44,291,474 to 44,291,539). One
+cast was in the water, left there 214,000 blocks earlier; it was reeled in with `reelFor` before the upgrade, as
+the procedure has it. The reel judge and the attached hunt (the first one) are what they were. By itself the
+release changes nothing a player can see.
 
 ```solidity
 mapping(address => mapping(uint256 => uint256)) internal landedCasts;   // appended after reelJudge: slot 31
@@ -722,11 +726,11 @@ transaction): a runtime of 24,576 bytes is accepted, 24,577 is refused with `Cre
 | release 002, on Fluent Testnet on 24 November 2026: the above plus the daily reward hook | 23,688 | 888 |
 | release 003, on Fluent Testnet until 25 November 2026: the above plus the Season Hunt hook | 24,293 | 283 |
 | release 004, on Fluent Testnet on 25 November 2026: still water and the long window (565 bytes), five views moved to the lens | 23,855 | 721 |
-| release 005, on Fluent Testnet now: trophies are not sold (52 bytes), four more views moved to the lens, the reel fight (577 bytes) | 24,164 | 412 |
-| release 006, in the source, not deployed: landed casts are marked (75 bytes) | 24,239 | 337 |
+| release 005, on Fluent Testnet until 3 December 2026: trophies are not sold (52 bytes), four more views moved to the lens, the reel fight (577 bytes) | 24,164 | 412 |
+| release 006, on Fluent Testnet now: landed casts are marked (75 bytes) | 24,239 | 337 |
 
 `DailyRewards`, the plain contract that goes with the daily reward hook, is 3,802 bytes; `SeasonHunt` is 15,455 as
-deployed and 20,470 in the source, with tickets and the landing rule (4,106 free); `DrandBeacon` is 4,158. See "The daily reward" and "Season Hunt"
+attached (the first hunt) and 20,470 in the source and in the second hunt, deployed and not attached, with tickets and the landing rule (4,106 free); `DrandBeacon` is 4,158. See "The daily reward" and "Season Hunt"
 above.
 
 **412 bytes are left on the chain, 337 in the source (release 006).** `GameLens`, a plain contract, is 13,951 bytes

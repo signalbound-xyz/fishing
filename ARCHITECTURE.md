@@ -98,9 +98,9 @@ reel(recording)           the game works out the fish, asks the judge whether th
   cast. Nothing and bottles need no fight and are settled by anyone as before.
 - **What a lost fish costs.** Nothing is written for it: no NFT, no XP, no collection entry, no record, no weekly
   score, no pity counter. The energy, the rod wear and the lure use were charged by `cast` and are not returned.
-- **A landed cast is marked (release 006, in the source, not deployed).** When `_reel` mints the fish it sets one
+- **A landed cast is marked (release 006, on Fluent Testnet since 3 December 2026).** When `_reel` mints the fish it sets one
   bit for the cast's number (`landedCasts`, appended to the storage, 75 bytes). Nothing in ordinary fishing reads
-  it. It is there for the season hunt, which in the source counts a hooked target only for a cast with that bit
+  it. It is there for the second season hunt (deployed, not attached yet), which counts a hooked target only for a cast with that bit
   (`SEASON_HUNT.md`, "The reel fight and the hunt"): the same rule for the prize fish as for every other fish, a
   fish that is not reeled in is not caught. It shows a fight was replayed and won, not who or what played it.
 - **Equipment.** The band is `25% + 0.75 points × the rod's catch`, between 15% and 37.5%, computed by the judge

@@ -1,12 +1,13 @@
 {
   "FishingGame": {
-    "latest": "005",
+    "latest": "006",
     "releases": [
       "001",
       "002",
       "003",
       "004",
-      "005"
+      "005",
+      "006"
     ]
   },
   "Tournaments": {

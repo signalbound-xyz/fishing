@@ -649,16 +649,22 @@ every upgrade (`check-layout.sh`), and `test_the_hunt_reads_the_games_own_mark` 
 
 ### The migration
 
-Nothing below has been done. Each numbered step sends transactions and needs the owner's go-ahead.
+Steps 1 and 3 were done on Fluent Testnet on 3 December 2026 with the owner's go-ahead; steps 2, 4 and 5 have
+not been. Each numbered step sends transactions and needs the owner's go-ahead.
 
 1. **Upgrade the game to release 006** and ship this build's `GameLens` with it, by `contracts/UPGRADES.md`
    (still water, layout check, rehearsal on a fork). The upgrade alone changes nothing a player can see: the first
-   hunt does not read the marks.
+   hunt does not read the marks. *Done: block 44,291,516, lens `0x5822FD219D487965Cc37bb4e4b13615bb4703A54`.*
 2. **Let the first hunt finish.** Season 1 runs until 9 December 2026 on its own rule. Its winner claims there,
    and the trophy is minted there. **`landFor` answers only the attached hunt**, so a prize won on the first hunt
    must be claimed with its trophy (or `mintTrophy` called) before another hunt is attached; a prize nobody won
    goes back to its sponsor with `reclaim`. It cannot be rolled over into another contract.
 3. **Deploy the new hunt** (and its beacon) with `script/SeasonHunt.s.sol`, `deploy()`. Nothing is attached yet.
+   *Done ahead of step 2: block 44,291,450, `SeasonHunt` `0xDd9D5b9ef9C5Aef3b06e8E8Ffc1E9f5C0C06D050` (`VERSION`
+   2, no season), `DrandBeacon` `0x89FC0F3216f0a5fC1f8C2862C402fa45f816aA8b`.* `deploy()` writes the new address
+   over `seasonHunt` in `deployments/<chainId>.json`, which the client and the keeper read; while the first hunt
+   runs that key was put back to the first hunt and the new one is kept as `seasonHuntNext`. **Before step 4, move
+   `seasonHuntNext` into `seasonHunt`** (`attach()` attaches the hunt named there), then `pnpm sync` and publish.
 4. **`attach()`**, between seasons. The script refuses when the game still runs a release without the marks
    (it compares the implementation's code with the recorded releases below 006) or when the lens has no
    `landed`, and warns when no judge is attached: on such a game a version 2 hunt could never be won.
