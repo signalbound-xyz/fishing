@@ -45,4 +45,4 @@ jobs:
         run: ./release.sh verify fluent_testnet --source
       - name: Upgrade rehearsed on a fork of Fluent Testnet
         working-directory: contracts
-        run: FORK_RPC=fluent_testnet forge test --match-contract UpgradeForkTest -vv
+        run: FOUNDRY_GAS_LIMIT=8000000000 FORK_RPC=fluent_testnet forge test --match-contract UpgradeForkTest -vv

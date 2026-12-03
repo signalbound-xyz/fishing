@@ -116,7 +116,7 @@ catchers of fish, weekly boards, tournament leaders, the owner), every fish and 
 after it, and the game is played on. It is skipped unless `FORK_RPC` is set:
 
 ```bash
-FORK_RPC=fluent_testnet forge test --match-contract UpgradeForkTest -vv
+FOUNDRY_GAS_LIMIT=8000000000 FORK_RPC=fluent_testnet forge test --match-contract UpgradeForkTest -vv
 ```
 
 ### The upgrade script (`script/Upgrade.s.sol`)

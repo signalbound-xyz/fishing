@@ -25,7 +25,8 @@ import {ReelJudgeScript} from "../script/ReelJudge.s.sol";
 ///         as before; then the game is played on.
 ///
 ///         Skipped unless FORK_RPC names the network (an alias from foundry.toml or a URL):
-///             FORK_RPC=fluent_testnet forge test --match-contract UpgradeForkTest -vv
+///             FOUNDRY_GAS_LIMIT=8000000000 FORK_RPC=fluent_testnet forge test --match-contract UpgradeForkTest -vv
+///         (the upgrade script's checks leave a test 1/64 of the gas it is given, too little under forge's default).
 ///         Nothing is sent to the network and no key is needed: the upgrade is simulated as the proxy admin's owner.
 contract UpgradeForkTest is GameStateReader {
     bytes32 internal constant ADMIN_SLOT = 0xb53127684a568b3173ae13b9f8a6016e243e63b6e8ee1178d6a717850b5d6103;
@@ -245,6 +246,9 @@ contract UpgradeForkTest is GameStateReader {
 
     function test_upgradeOnTheForkKeepsEveryKnownPlayerFishAndTournament() public onFork {
         assertGt(players.length, 0, "no players found on the fork");
+        // a cast left in the water is reeled in before an upgrade, and that moves its angler's state as any reel
+        // does: the upgrade is compared with the still water it is sent on, as the operator's procedure has it
+        _stillTheWater();
         bytes32[] memory before = new bytes32[](players.length);
         for (uint256 i; i < players.length; i++) before[i] = _playerState(players[i]);
         bytes32 world = _worldState();
@@ -289,8 +293,10 @@ contract UpgradeForkTest is GameStateReader {
     ///      the chain knows moves by attaching it. Then a newcomer loses a fish by not fighting, and lands one by
     ///      fighting, with the live verifier replaying the recording.
     function test_reelFightsOnTheForkAfterTheUpgrade() public onFork {
+        // the judge the chain runs, if one is attached (since release 005 one is), read from the game's own slot
+        address was = lens.reelJudge();
         _upgrade();
-        assertEq(lens.reelJudge(), address(0), "the upgrade attached a judge by itself");
+        assertEq(lens.reelJudge(), was, "the upgrade changed the judge by itself");
         string memory json = vm.readFile(string.concat(vm.projectRoot(), "/../deployments/", vm.toString(block.chainid), ".json"));
         IFightVerifier verifier = IFightVerifier(vm.parseJsonAddress(json, ".fightVerifier"));
         assertEq(address(verifier), address(cup.verifier()), "the deployments file names another fight verifier than the tournaments use");

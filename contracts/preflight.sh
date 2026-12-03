@@ -22,6 +22,8 @@ forge test >/dev/null 2>&1 || { echo "tests failed: run forge test"; exit 1; }
 if [[ -n "$rpc" ]]; then
   step "6/6 releases against the chain, rebuilt from their commits; the upgrade rehearsed on a fork"
   ./release.sh verify "$rpc" --source
+  # the rehearsal runs the real upgrade script, whose checks leave a test only 1/64 of forge's default gas: give it room
+  export FOUNDRY_GAS_LIMIT=8000000000
   FORK_RPC="$rpc" forge test --match-contract UpgradeForkTest -vv 2>&1 | grep -E "PASS|FAIL|SKIP|compared|Suite result"
   FORK_RPC="$rpc" forge test --match-contract UpgradeForkTest >/dev/null 2>&1 || { echo "the fork rehearsal failed"; exit 1; }
 else
