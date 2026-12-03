@@ -17,7 +17,9 @@ game (release 006, with the reel judge attached) listens to `SeasonHunt`
 with a successfully landed fish.** The first hunt, `0xb09eA27cA0B980f4A1031FD19084F8EdA4dbe5E0` (live since 24
 November 2026, the draw alone decided), is retired: it takes no more casts, nobody won there, and its 1,000 Mock
 BLEND go back to their sponsor on that contract from 10 December 2026 00:00 UTC ("The move to version 2" under
-[The deployment on Fluent Testnet](#the-deployment-on-fluent-testnet)). It is not ready for a prize of value: see
+[The deployment on Fluent Testnet](#the-deployment-on-fluent-testnet)). The first weekly season there, `2026-w49` "The First
+Landing" (Golden Carp, Wels Catfish, Bluefin Tuna; 200, 300 and 500 Mock BLEND; free to enter), runs from 4 to
+11 December 2026, 00:00 UTC. It is not ready for a prize of value: see
 [Before a public launch](#before-a-public-launch).
 
 | Piece | Where |
@@ -699,6 +701,7 @@ sent is "The move to version 2" under "The deployment on Fluent Testnet".
 6. **Publish the client** built from the new deployments file right after, so that nobody is offered a seasonal
    cast on the old hunt (it would be refused, nothing is lost by it).
 7. **Create and fund seasons on the new hunt**, with base chances fitted to hits that can win ("Weekly seasons").
+   *Done: the week `2026-w49`, seasons 0 to 2, block 44,340,254.*
 
 ## Before a public launch
 
@@ -904,3 +907,33 @@ removed and nothing else in the browser's storage is touched.
 
 Still to do on the first hunt, by its sponsor, any time from 10 December 2026 00:00 UTC: `reclaim(1)` (the page's
 "Earlier hunt" block offers it to the sponsor's wallet), which returns the 1,000 Mock BLEND.
+
+**The first week on the version 2 hunt, 3 December 2026**, announced right after the move at the owner's request
+(a fresh weekly season at once, not from the following Monday; all times UTC):
+
+| Hunt | Season | Runs | Target | Waters | Level | Casts a day | Chance to hook, base / best | Prize |
+|---|---|---|---|---|---|---|---|---|
+| 1. The Gilded Guest (Easy) | 0 | 4 Dec 00:00 to 6 Dec 00:00 | Golden Carp | Village Pond, Forest River | any | 20 | 1 in 31 / 1 in 21 | 200 Mock BLEND |
+| 2. The Night Catfish (Medium) | 1 | 6 Dec 00:00 to 8 Dec 00:00 | Wels Catfish | Village Pond, Forest River, Deep Lake | 2 | 16 | 1 in 42 / 1 in 21 | 300 Mock BLEND |
+| 3. The Wandering Bluefin (Hard) | 2 | 8 Dec 00:00 to 11 Dec 00:00 | Bluefin Tuna | Forest River, Deep Lake, Northern Sea | 3 | 12 | 1 in 51 / 1 in 17 | 500 Mock BLEND |
+
+- from `contracts/script/seasons/weeks/2026-w49.json`, with `announceWeek()`: three `create`, one `approve` and
+  three `fund`, all in block 44,340,254 (the hashes are in
+  `contracts/broadcast/SeasonHunt.s.sol/20994/announceWeek-latest.json`); the record is
+  `deployments/weeks/20994/2026-w49.json`;
+- **funding**: the sponsor is the owner's address, which held 74 Mock BLEND. With the owner's explicit go-ahead
+  for exactly this, 1,000 Mock BLEND were minted to it (the testnet's BLEND is a mock with an open `mint`;
+  transaction `0x7c6bbbfadd4970cdc173a3c29269fa7bd67d95f18fdfa479f3997b07f86214dd`, block 44,340,232) and put
+  into the three hunts. No player's wallet was involved and nothing of value was spent;
+- read back from the chain afterwards: three seasons, each Upcoming, funded by that sponsor, with no ticket; the
+  dates follow one another without a gap or an overlap; the settle window is six hours; the hunt holds 1,000
+  Mock BLEND and has 1,000 in escrow; the sponsor is back at 74;
+- **entry is free** (no `ticketPearl` line) and no paid lure or ticket was introduced;
+- the base chances are fitted to five anglers under the landing rule (`pnpm sim:week`,
+  `web/SEASON_HUNT_BALANCE.md`): about 3, 2.5 and 2 hits that can win expected per hunt, a winner in about 95%,
+  92% and 86% of hunts. The page shows the chance to hook the target and says that landing the fish is not in
+  that number.
+
+**Not exercised on the live network:** a seasonal cast by a real player on the version 2 hunt through Fluent
+Connect, a real hit settled there, and a real claim. The whole flow ran against the live contracts on a fork
+(above) and the keeper is not running, so the first real hit will be recorded by its player's own page.

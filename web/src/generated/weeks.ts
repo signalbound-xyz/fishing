@@ -2,4 +2,29 @@
 import type { WeekEntry } from '../game/week';
 
 /** Weekly seasons by chain id: which on-chain seasons are the three hunts of each. */
-export const weeks: Record<string, WeekEntry[]> = {};
+export const weeks: Record<string, WeekEntry[]> = {
+  "20994": [
+    {
+      "id": "2026-w49",
+      "title": "The First Landing",
+      "description": "A fresh start for the Season Hunt: three fish, one after another, each with a prize of its own. Hooking the target is not enough. Your seasonal cast must also end with a successfully landed fish.",
+      "theme": "landing",
+      "start": 1796342400,
+      "end": 1796947200,
+      "hunts": [
+        {
+          "seasonId": 0,
+          "difficulty": "easy"
+        },
+        {
+          "seasonId": 1,
+          "difficulty": "medium"
+        },
+        {
+          "seasonId": 2,
+          "difficulty": "hard"
+        }
+      ]
+    }
+  ]
+};

@@ -122,7 +122,7 @@ A hit counts once it is recorded on the chain within its window. The player's pa
 
 The draw uses the [drand](https://drand.love) randomness beacon, whose signatures the contract verifies on the chain, because no VRF provider serves Fluent today and a block hash is the sequencer's to choose. The hunt is a contract of its own behind a small hook in `FishingGame` (`castFor`, `landFor`).
 
-**It is live on Fluent Testnet since 24 November 2026**, and on the version 2 hunt since 3 December 2026 (the first hunt, with "The Stray Taimen", was retired with no winner). A free season is open to anybody who runs many wallets, so until that is solved it is for testnet prizes only. The design, the security assessment, the deployment steps and what a public launch needs are in [SEASON_HUNT.md](SEASON_HUNT.md); the simulated odds are in [web/SEASON_HUNT_BALANCE.md](web/SEASON_HUNT_BALANCE.md) (`cd web && pnpm sim:hunt`).
+**It is live on Fluent Testnet since 24 November 2026**, and on the version 2 hunt since 3 December 2026 (the first hunt, with "The Stray Taimen", was retired with no winner). The first week there, "The First Landing" (Golden Carp, Wels Catfish, Bluefin Tuna), opens on 4 December 2026 00:00 UTC. A free season is open to anybody who runs many wallets, so until that is solved it is for testnet prizes only. The design, the security assessment, the deployment steps and what a public launch needs are in [SEASON_HUNT.md](SEASON_HUNT.md); the simulated odds are in [web/SEASON_HUNT_BALANCE.md](web/SEASON_HUNT_BALANCE.md) (`cd web && pnpm sim:hunt`).
 
 ### Weekly seasons
 
@@ -138,7 +138,7 @@ WEEK=2026-w50 forge script script/SeasonHunt.s.sol --sig "fundWeek()" --rpc-url 
 cd ../web && pnpm sync    # then commit the record and the registry, and publish
 ```
 
-Running a command again after a failure is safe: a hunt that exists with exactly the file's rules is never created or funded twice. The whole procedure is under "Weekly seasons" in [SEASON_HUNT.md](SEASON_HUNT.md), and what each hunt of the week does for crowds of 1 to 100, with the chance to hook the target beside the chance of a cast that can win, is in [web/SEASON_HUNT_BALANCE.md](web/SEASON_HUNT_BALANCE.md) (`cd web && pnpm sim:week`). `2026-w49.json` ("The First Landing") is the first week written for the version 2 hunt, fitted to five anglers; `2026-w50.json` is the template the tests read. **It has not been created on the network yet**: its start and its prize pool are settled when it is funded, and the file may still change until its first hunt exists.
+Running a command again after a failure is safe: a hunt that exists with exactly the file's rules is never created or funded twice. The whole procedure is under "Weekly seasons" in [SEASON_HUNT.md](SEASON_HUNT.md), and what each hunt of the week does for crowds of 1 to 100, with the chance to hook the target beside the chance of a cast that can win, is in [web/SEASON_HUNT_BALANCE.md](web/SEASON_HUNT_BALANCE.md) (`cd web && pnpm sim:week`). `2026-w49.json` ("The First Landing") is the first week written for the version 2 hunt, fitted to five anglers; `2026-w50.json` is the template the tests read. **It is on Fluent Testnet since 3 December 2026**: seasons 0, 1 and 2 of the version 2 hunt, funded with 1,000 Mock BLEND (200, 300 and 500), free to enter, running 4 to 6, 6 to 8 and 8 to 11 December, 00:00 UTC. The file must not be edited any more: the script compares it with the chain.
 
 ## Tournaments (legacy)
 

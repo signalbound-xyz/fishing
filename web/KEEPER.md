@@ -98,7 +98,7 @@ Checked on 3 December 2026, after the move to the version 2 hunt.
   deployment, so there is no schedule and no key. Until it is switched on, a hit is recorded by its player's own
   page (open, or opened again inside the six hours of the settle window) or by anybody who sends `settle`.
 - **Dry runs pass** against the live network from a developer's machine, without a key: the version 2 hunt
-  (`pnpm keeper --dry-run`: no seasons yet, nothing to do) and the first hunt (`KEEPER_HUNT=0xb09eA27c…`: one
+  (`pnpm keeper --dry-run`: nothing to do before the first week opens) and the first hunt (`KEEPER_HUNT=0xb09eA27c…`: one
   season, one attempt in its window, no hit). The clock lag was within a second.
 - **To switch it on**, the operator does the four steps of "Switching it on" below: a new gas-only key, the two
   secrets in the host's environment, the 401/200 check by hand, a schedule. Nothing in the repository or in a
