@@ -9,6 +9,8 @@ interface ImportMetaEnv {
   readonly VITE_TELEMETRY?: string;
   /** Where the daily reward verifier answers (web/DAILY_REWARDS.md). Default: /api/daily-reward on the game's own origin. */
   readonly VITE_DAILY_REWARD_API?: string;
+  /** Where the Trophy Room service answers (web/TROPHY_ROOM.md). Default: /api/room on the game's own origin. */
+  readonly VITE_TROPHY_ROOM_API?: string;
   /** Fluent Connect app id (app_…) from the Fluent Dashboard. */
   readonly VITE_FLUENT_APP_ID?: string;
   /** Fluent Connect login client (client-…) issued by Fluent. */

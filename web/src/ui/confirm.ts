@@ -12,6 +12,8 @@ export interface ConfirmOptions {
   /** The button that goes ahead. */
   confirm: string;
   cancel?: string;
+  /** The rows hold sentences, not numbers: each value goes under its name, in the reading font. */
+  wordy?: boolean;
 }
 
 /** Resolves to true only when the player presses the confirm button. */
@@ -20,7 +22,7 @@ export function confirmDialog(o: ConfirmOptions): Promise<boolean> {
     let answer = false;
     const dialog: HTMLDialogElement = h(
       'dialog',
-      { class: 'confirm', attrs: { 'aria-label': o.title } },
+      { class: o.wordy ? 'confirm confirm-wordy' : 'confirm', attrs: { 'aria-label': o.title } },
       h('div', { class: 'confirm-title', text: o.title }),
       o.rows?.length ? h('dl', { class: 'confirm-rows' }, ...o.rows.map(([k, v]) => h('div', null, h('dt', { text: k }), h('dd', { text: v })))) : null,
       o.note ? h('p', { class: 'confirm-note', text: o.note }) : null,

@@ -2,16 +2,17 @@
  * Fluent Connect (@fluent.xyz/connect) mounted as a small React island next to the vanilla app.
  *
  * The widget owns login (Fluent ID via Privy, or an External wallet through its own picker), the account
- * drawer and transaction review. The app talks to it through two things only:
+ * drawer and transaction review. The app talks to it through three things only:
  *   - `onChange` reports who is connected (status + address);
- *   - `fluentSend` executes a Batch operation for the connected account and returns the tx hash.
+ *   - `fluentSend` executes a Batch operation for the connected account and returns the tx hash;
+ *   - `fluentSign` signs a message as the connected account (the Trophy Room sign-in, play/roomSync.ts).
  * The app's own pixel buttons call `openFluentConnect` / `openFluentAccount`, so the widget's own button is hidden.
  */
 import '@fluent.xyz/connect/styles.css';
 import { FluentWidget, useFluentWidget, type FluentWidgetConfig } from '@fluent.xyz/connect';
 import { Component, useEffect, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import type { Abi, Address, Hash } from 'viem';
+import type { Abi, Address, Hash, Hex } from 'viem';
 
 export interface FluentCall {
   to: Address;
@@ -42,6 +43,7 @@ interface Controls {
   openAccount(): void;
   disconnect(): Promise<void>;
   send(calls: FluentCall[], title: string): Promise<Hash>;
+  sign(message: string): Promise<Hex>;
 }
 let controls: Controls | null = null;
 
@@ -59,6 +61,16 @@ export async function disconnectFluent(): Promise<void> {
 export async function fluentSend(calls: FluentCall[], title: string): Promise<Hash> {
   if (!controls) throw new Error('Fluent Connect is not ready yet');
   return controls.send(calls, title);
+}
+
+/**
+ * The connected account's signature of `message` (EIP-191). A Fluent ID is a contract account: its signature is
+ * ERC-1271 (ERC-6492 before the account is deployed) and does not recover to its address, so whoever checks it
+ * asks the chain (viem's `verifyMessage` on a public client). An External wallet signs with its own key.
+ */
+export async function fluentSign(message: string): Promise<Hex> {
+  if (!controls) throw new Error('Fluent Connect is not ready yet');
+  return controls.sign(message);
 }
 
 function normStatus(s: string): FluentAccountState['status'] {
@@ -83,6 +95,7 @@ function Bridge({ onChange }: { onChange: (s: FluentAccountState) => void }) {
       const result = await op.execute();
       return result.hash as Hash;
     },
+    sign: (message) => widget.signMessage({ message }),
   };
 
   useEffect(() => {

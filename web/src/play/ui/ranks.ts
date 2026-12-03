@@ -8,7 +8,7 @@ import { SPECIES } from '../../game/content';
 import { COUNTED_CATCHES, standings, weekEnd, weekId, weekStart, weekTotal } from '../../game/tournament';
 import { RARITY_CLASS } from '../../i18n';
 import { fmtWeight, h, shortAddr } from '../../ui/dom';
-import { EXPLORER_URL } from '../../config';
+import { accountLink } from './accountLink';
 import { world } from '../chain';
 import { CHAIN } from '../ops';
 import { getSave } from '../state';
@@ -26,11 +26,6 @@ export function tickRanks(): void {
   if (countdownEl && countdownEl.isConnected) countdownEl.textContent = `resets in ${duration(weekEnd(weekId(Date.now())) - Date.now())}`;
 }
 
-/** An angler's name linking to their address in the block explorer (plain text when the network has none). */
-function anglerLink(name: string, address: string): HTMLElement | string {
-  if (!EXPLORER_URL) return name;
-  return h('a', { class: 'addr-link', text: name, title: `${address} · open in the explorer`, attrs: { href: `${EXPLORER_URL}/address/${address}`, target: '_blank', rel: 'noopener noreferrer' } });
-}
 
 /** Rows of the week's table shown before "Show all". The player's own row is always shown. */
 const BOARD_ROWS = 10;
@@ -100,7 +95,7 @@ export function renderWeek(rerender: () => void): HTMLElement[] {
                     'tr',
                     { class: r.you ? 'me' : '' },
                     h('td', { text: String(i + 1) }),
-                    h('td', null, r.address ? anglerLink(r.name, r.address) : r.name, r.demo ? h('span', { class: 'badge badge-demo', text: 'Demo' }) : null),
+                    h('td', null, r.address ? accountLink(r.address, r.name) : r.name, r.demo ? h('span', { class: 'badge badge-demo', text: 'Demo' }) : null),
                     h('td', { text: pearl(r.total) }),
                   ),
                 ),

@@ -18,6 +18,7 @@
  * is the contract's answer, never a guess.
  */
 import { EXPLORER_URL, deployment } from '../../config';
+import { accountExplorerLink, accountLink } from './accountLink';
 import { LOCATIONS, SPECIES } from '../../game/content';
 import { atLeastOnce, bestChance, bonusParts, chanceOf, countdown, levelOfXp, oddsText, shareText, timesText, type HuntStatus } from '../../game/hunt';
 import { canEnter } from '../../game/progress';
@@ -642,7 +643,7 @@ function resultCard(s: HuntSeason): HTMLElement | null {
     final
       ? null
       : h('p', { class: 'muted' }, 'Awaiting the final result. This cast holds the catch and casting is closed. It becomes final in ', until(s.finalAt), ': until then a cast made earlier that also hooked the fish can still be confirmed, and would come first.'),
-    row('Angler', explorer(`address/${w.player}`, shortAddr(w.player), w.player), isMe ? h('span', { class: 'hunt-you', text: 'you' }) : null),
+    row('Angler', accountLink(w.player), isMe ? h('span', { class: 'hunt-you', text: 'you' }) : null, ' ', accountExplorerLink(w.player)),
     row('Fish', `${fishName(s)} at ${waterName(w.water)}`),
     row('Tackle', `${rodName(w.rod)} · ${lureName(w.lure)}`),
     row('Odds of that cast', `${oddsText(chance)} (${timesText(s.odds, chance)} the base chance)`),

@@ -43,3 +43,33 @@ describe('tournaments, retired', () => {
     for (const text of [cup, cupPage]) expect(text).not.toMatch(/functionName: 'create'/);
   });
 });
+
+/** The public Trophy Room is a page for visitors: these guard what it may and may not do. */
+describe('an angler’s public Trophy Room', () => {
+  const app = src('./app.ts');
+  const angler = src('./ui/angler.ts');
+  const hunt = src('./ui/hunt.ts');
+  const ranks = src('./ui/ranks.ts');
+
+  it('opens without a sign-in, while the rest of the game stays behind it', () => {
+    expect(app).toContain('if (!GATED || player || atAngler()) return false;');
+    expect(app).toContain('initAngler(anglerEl, visiting)');
+  });
+
+  it('has no control that changes a room', () => {
+    for (const forbidden of ['toggleFavorite', 'setPublished', 'setDesign', 'roomSync', 'frame(t, (', 'ops.']) expect(angler).not.toContain(forbidden);
+    // a frame without the remove button: the second argument stays empty
+    expect(angler).toContain('frame(t, undefined, true)');
+  });
+
+  it('other parts of the page can still ask for a tab', () => {
+    expect(app).toContain("window.addEventListener('fishing:open-tab'");
+    expect(app).toContain("trophy: 'room'");
+  });
+
+  it('the Season Hunt winner leads to their room and keeps the explorer as its own link', () => {
+    expect(hunt).toContain("row('Angler', accountLink(w.player)");
+    expect(hunt).toContain('accountExplorerLink(w.player)');
+    expect(ranks).toContain('accountLink(r.address, r.name)');
+  });
+});

@@ -178,7 +178,7 @@ function render(on: HeaderHandlers): HTMLElement[] {
   const s = getSave();
   const now = Date.now();
   const wait = loading(now);
-  const page = location.hash === '#/tackle' ? 'tackle' : location.hash === '#/hunt' ? 'hunt' : location.hash === '#/cup' ? 'cup' : location.hash === '#/profile' ? 'profile' : location.hash === '#/stats' ? 'debug' : 'pond';
+  const page = location.hash === '#/tackle' ? 'tackle' : location.hash === '#/hunt' ? 'hunt' : location.hash === '#/cup' ? 'cup' : location.hash === '#/profile' ? 'profile' : location.hash === '#/stats' ? 'debug' : location.hash.startsWith('#/angler/') ? 'angler' : 'pond';
   const link = (id: string, text: string, href: string): HTMLElement =>
     h('a', { class: page === id ? 'active' : '', text, attrs: { href, ...(page === id ? { 'aria-current': 'page' } : {}) } });
   const level = levelOf(s.xp);

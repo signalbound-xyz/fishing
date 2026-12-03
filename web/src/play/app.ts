@@ -7,6 +7,7 @@ import { initTackle } from '../tackle/page';
 import { h } from '../ui/dom';
 import { toast } from '../ui/toast';
 import { initCollection, openCollection, type CollectionView } from './ui/collection';
+import { anglerTitle, atAngler, initAngler } from './ui/angler';
 import { initCup, tickCup } from './ui/cup';
 import { initHunt, tickHunt } from './ui/hunt';
 import { dailyBadge, initDaily } from './ui/daily';
@@ -20,6 +21,7 @@ import { initStats } from './ui/stats';
 import { catalogMismatches, forgetInventory } from './chain';
 import { wantCareer } from './career';
 import { CHAIN, refresh, refreshStandings } from './ops';
+import { initRoomSync } from './room';
 import { tickDaily } from './daily';
 import { replaceSave } from './state';
 import { freshSave } from '../game/save';
@@ -101,6 +103,7 @@ const cupEl = h('main', { class: 'layout cup hidden' });
 const huntEl = h('main', { class: 'layout hunt hidden' });
 const statsEl = h('main', { class: 'playstats hidden' });
 const profileEl = h('main', { class: 'profile hidden' });
+const anglerEl = h('main', { class: 'angler hidden' });
 const pondEl = h(
   'main',
   { class: 'layout' },
@@ -117,6 +120,7 @@ app.append(
   tackleEl,
   profileEl,
   statsEl,
+  anglerEl,
   h(
     'footer',
     { class: 'footer' },
@@ -138,6 +142,8 @@ selectTab(tab);
  * in, or on the way in) never stays on the front page; a visitor never gets past it: any page of the game they
  * ask for is remembered and opened once they are in. Signing out leads to the front page at once. Without a way
  * to sign in (the local game, or no Fluent Connect configured) nothing is closed.
+ *
+ * One page is open to everybody: an angler's public Trophy Room (`#/angler/0x…`), which is made to be shared.
  */
 const GATED = CHAIN && FLUENT_CONFIGURED;
 let wanted: string | null = null;
@@ -150,7 +156,7 @@ function guard(): boolean {
     wanted = null;
     return true;
   }
-  if (!GATED || player) return false;
+  if (!GATED || player || atAngler()) return false;
   // after an explicit sign-out the next sign-in starts at the pond, not where the last player left off
   wanted = signingOut ? null : location.hash;
   signingOut = false;
@@ -165,11 +171,13 @@ function route(): void {
   const hunt = location.hash === '#/hunt';
   const stats = location.hash === '#/stats';
   const profile = location.hash === '#/profile';
+  const angler = atAngler();
   // entering the site with no page in the address opens the landing; the pond is `#/`
   const landing = atLanding();
   landingEl.classList.toggle('hidden', !landing);
   document.body.classList.toggle('at-landing', landing);
-  pondEl.classList.toggle('hidden', landing || tackle || cup || hunt || stats || profile);
+  pondEl.classList.toggle('hidden', landing || tackle || cup || hunt || stats || profile || angler);
+  anglerEl.classList.toggle('hidden', !angler);
   statsEl.classList.toggle('hidden', !stats);
   profileEl.classList.toggle('hidden', !profile);
   // the history by water is read from the chain only while its page is open
@@ -177,7 +185,7 @@ function route(): void {
   cupEl.classList.toggle('hidden', !cup);
   huntEl.classList.toggle('hidden', !hunt);
   tackleEl.classList.toggle('hidden', !tackle);
-  document.title = tackle ? 'Tackle · Onchain Fishing' : hunt ? 'Season Hunt · Onchain Fishing' : cup ? 'Legacy tournaments · Onchain Fishing' : profile ? 'My Stats · Onchain Fishing' : stats ? 'Debug telemetry · Onchain Fishing' : 'Onchain Fishing';
+  document.title = angler ? anglerTitle() : tackle ? 'Tackle · Onchain Fishing' : hunt ? 'Season Hunt · Onchain Fishing' : cup ? 'Legacy tournaments · Onchain Fishing' : profile ? 'My Stats · Onchain Fishing' : stats ? 'Debug telemetry · Onchain Fishing' : 'Onchain Fishing';
   emit();
 }
 window.addEventListener('hashchange', () => {
@@ -210,7 +218,11 @@ if (FLUENT_CONFIGURED) {
   });
 }
 
+/** A visitor in somebody's room: nobody is signed in, so the game's header, which is the player's, is not shown. */
+const visiting = (): boolean => !!GATED && atAngler() && !playerExpected(Date.now());
+
 const renders = [
+  () => document.body.classList.toggle('at-angler-guest', visiting()),
   initLocalHeader(headerEl, {
     connectFluent: openFluentConnect,
     openAccount: openFluentAccount,
@@ -244,6 +256,7 @@ const renders = [
   initCup(cupEl),
   initStats(statsEl),
   initProfile(profileEl),
+  initAngler(anglerEl, visiting),
 ];
 subscribe(() => {
   // the sign-in can finish while the front page is open, and a player can sign out on any page
@@ -263,6 +276,8 @@ setInterval(() => {
   tickCup();
   tickHunt();
 }, 1000);
+
+initRoomSync();
 
 if (CHAIN) {
   void refreshStandings();

@@ -100,8 +100,32 @@ export const forgetInventory = (): void => void (inventoryOf = null);
  */
 export function rememberCollection(a: Address, save: Save): void {
   const here = new Set(save.fish.map((f) => f.id));
-  const elsewhere = prefsOf(a).saved.filter((id) => !here.has(id));
-  keepPrefs(a, { saved: [...elsewhere, ...save.fish.filter((f) => f.isFavorite).map((f) => f.id)] });
+  const before = prefsOf(a).saved;
+  const elsewhere = before.filter((id) => !here.has(id));
+  const saved = [...elsewhere, ...save.fish.filter((f) => f.isFavorite).map((f) => f.id)];
+  keepPrefs(a, { saved });
+  // the account's own copy follows (play/roomSync.ts): it is told what was done, not the whole list
+  const was = new Set(before);
+  const is = new Set(saved);
+  const added = saved.filter((id) => !was.has(id));
+  const removed = before.filter((id) => !is.has(id));
+  if (added.length || removed.length) savedListener?.(a, added, removed);
+}
+let savedListener: ((a: Address, added: string[], removed: string[]) => void) | null = null;
+/** Who is told when the player stars or unstars a fish. */
+export const onSavedChange = (f: typeof savedListener): void => void (savedListener = f);
+/** This browser's saved fish for the account. */
+export const savedOf = (a: Address): string[] => prefsOf(a).saved;
+/**
+ * Replaces this browser's saved fish with the account's own list, as the Trophy Room service keeps it, and
+ * re-stars the keepnet on screen. Only ever called with a list the service really answered with.
+ */
+export function adoptSaved(a: Address, saved: string[], show: (next: Save) => void, current: Save): void {
+  keepPrefs(a, { saved });
+  if (!inventoryReadFor(a)) return;
+  const stars = new Set(saved);
+  if (current.fish.every((f) => f.isFavorite === stars.has(f.id))) return;
+  show({ ...current, fish: current.fish.map((f) => (f.isFavorite === stars.has(f.id) ? f : { ...f, isFavorite: stars.has(f.id) })) });
 }
 const LOC_KEY = 'onchain-fishing:location';
 export function rememberLocation(id: number): void {

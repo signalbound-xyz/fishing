@@ -9,6 +9,7 @@ import './styles/stats.css';
 import './styles/hunt.css';
 import './styles/landing.css';
 import './styles/collection.css';
+import './styles/room.css';
 import './styles/onboarding.css';
 import './styles/responsive.css';
 import { initBackdrop } from './backdrop';

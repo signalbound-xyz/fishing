@@ -6,7 +6,7 @@
  * the integer machine from game/fight.ts, driven tick by tick by whether the player holds the button; the input is
  * recorded and sent to the contract, which plays it back and scores the catch. Nothing computed here is trusted.
  */
-import { EXPLORER_URL } from '../../config';
+import { accountLink } from './accountLink';
 import { LOCATIONS, QUALITIES, SPECIES } from '../../game/content';
 import { PULL, MAX_TICKS, TICK_MS, U, WARN, fightBand, fightParams, fightStart, fightTick, packInputs, pointsFor, type FightParams, type FightState } from '../../game/fight';
 import { openFluentConnect } from '../../fluent';
@@ -600,9 +600,7 @@ function controlsView(): HTMLElement[] {
 }
 
 function addressLink(address: string, me: boolean): HTMLElement | string {
-  const name = me ? 'You' : shortAddr(address);
-  if (!EXPLORER_URL) return name;
-  return h('a', { class: 'addr-link', text: name, title: `${address} · open in the explorer`, attrs: { href: `${EXPLORER_URL}/address/${address}`, target: '_blank', rel: 'noopener noreferrer' } });
+  return accountLink(address, me ? 'You' : shortAddr(address));
 }
 
 function sideView(): HTMLElement[] {

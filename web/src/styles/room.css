@@ -1,0 +1,412 @@
+/* The Trophy Room beyond its frames: the desk above the wall (design, sync, publication), the three designs a room
+   can wear, the details of one trophy, and the public page of an angler's room (#/angler/0x…). The frames and the
+   plain wooden wall keep their rules in style.css. */
+
+/* ------------------------------------------------------------------ the desk */
+.room-desk {
+  display: grid;
+  gap: 10px;
+}
+.room-designs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.room-design {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas: 'sw name' 'sw needs';
+  align-items: center;
+  gap: 3px 10px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 0;
+  text-align: left;
+  font: inherit;
+  color: var(--text-2);
+  background: var(--panel-2);
+  box-shadow: inset 0 0 0 2px var(--line-soft);
+  cursor: pointer;
+}
+.room-design:hover:not(:disabled) {
+  box-shadow: inset 0 0 0 2px var(--line);
+}
+.room-design:focus-visible {
+  outline: 2px solid var(--accent-hi);
+  outline-offset: 2px;
+}
+.room-design.active {
+  background: var(--accent-wash);
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.room-design:disabled {
+  cursor: default;
+}
+.room-design.locked {
+  color: var(--muted);
+}
+.room-design.locked .room-swatch {
+  filter: grayscale(0.7);
+  opacity: 0.6;
+}
+.room-design-name {
+  grid-area: name;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font: 600 13px/1.2 var(--font-body);
+  color: var(--text);
+}
+.room-design.locked .room-design-name {
+  color: var(--text-2);
+}
+.room-design-needs {
+  grid-area: needs;
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--muted);
+}
+.room-design.active .room-design-needs {
+  color: var(--accent-hi);
+}
+/* a corner of the room: its wall, and one frame on it */
+.room-swatch {
+  grid-area: sw;
+  width: 34px;
+  height: 34px;
+  background: var(--sw-wall);
+  box-shadow:
+    0 0 0 2px var(--bg-deep),
+    inset 0 0 0 6px var(--sw-wall),
+    inset 0 0 0 8px var(--sw-hi),
+    inset 0 0 0 11px var(--sw-frame),
+    inset 0 0 0 17px var(--bg-deep);
+}
+.d-wood {
+  --sw-wall: #5a4230;
+  --sw-frame: #7b593b;
+  --sw-hi: #a57c52;
+}
+.d-master {
+  --sw-wall: #1f3a36;
+  --sw-frame: #a8843c;
+  --sw-hi: #e2c877;
+}
+.d-legend {
+  --sw-wall: #1b1436;
+  --sw-frame: #d9ad45;
+  --sw-hi: #fbe7a1;
+}
+
+.room-acct {
+  display: flex;
+  align-items: center;
+  gap: 8px 10px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  background: var(--panel-2);
+  box-shadow: inset 0 0 0 1px var(--line-soft);
+}
+.room-acct > .muted {
+  flex: 1 1 220px;
+  min-width: 0;
+  line-height: 1.4;
+}
+.room-state {
+  padding: 4px 7px 3px;
+  font: 400 11px/1 var(--font-px);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--text-2);
+  background: var(--bg-deep);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.room-acct.public .room-state {
+  color: var(--ink);
+  background: var(--accent);
+  box-shadow: none;
+}
+.room-acct.warn {
+  box-shadow: inset 0 0 0 1px var(--danger-line);
+}
+.room-acct.warn .room-state {
+  color: var(--danger-hi);
+  box-shadow: inset 0 0 0 1px var(--danger-line);
+}
+
+/* ------------------------------------------------------------------ the designs */
+/* Master Angler: dark panelling, brass frames, and the light of a lantern over the wall */
+.room[data-design='master'] .room-grid,
+.room[data-design='master'] .room-empty {
+  background:
+    radial-gradient(ellipse 70% 190px at 50% 0, color-mix(in srgb, #f0c56a 20%, transparent), transparent 70%),
+    repeating-linear-gradient(90deg, transparent 0 62px, color-mix(in srgb, var(--bg-deep) 60%, transparent) 62px 64px),
+    color-mix(in srgb, #1c3f3a 78%, var(--panel));
+  box-shadow:
+    0 0 0 2px var(--bg-deep),
+    inset 0 0 0 2px #a8843c;
+}
+.room[data-design='master'] .frame:not(.r3, .r4, .r5) {
+  --wood: #a8843c;
+  --wood-hi: #e2c877;
+  --wood-lo: #5c4517;
+}
+.room[data-design='master'] .frame::before {
+  background: #e2c877;
+}
+.room[data-design='master'] .frame-plate {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, #a8843c 60%, var(--line-soft));
+}
+
+/* the darker walls keep their words readable in the light themes too */
+.room[data-design='master'] .room-empty,
+.room[data-design='legend'] .room-empty {
+  color: #ece4cf;
+}
+
+/* Legendary: a hall for the rarest; every frame is gilded, and the legends glow */
+.room[data-design='legend'] .room-grid,
+.room[data-design='legend'] .room-empty {
+  background:
+    radial-gradient(ellipse 80% 220px at 50% 0, color-mix(in srgb, #fbe7a1 16%, transparent), transparent 72%),
+    repeating-linear-gradient(90deg, transparent 0 94px, color-mix(in srgb, #d9ad45 22%, transparent) 94px 96px),
+    color-mix(in srgb, #23184f 82%, var(--panel));
+  box-shadow:
+    0 0 0 2px var(--bg-deep),
+    inset 0 0 0 2px #d9ad45,
+    inset 0 0 0 4px var(--bg-deep),
+    inset 0 0 0 5px color-mix(in srgb, #d9ad45 55%, transparent);
+}
+.room[data-design='legend'] .frame:not(.r3, .r4, .r5) {
+  --wood: #c79a3a;
+  --wood-hi: #fbe7a1;
+  --wood-lo: #6e531f;
+}
+.room[data-design='legend'] .frame::before {
+  background: #fbe7a1;
+}
+.room[data-design='legend'] .frame.r4,
+.room[data-design='legend'] .frame.r5 {
+  --glow: var(--r4);
+  filter: drop-shadow(0 0 5px color-mix(in srgb, var(--glow) 70%, transparent));
+  animation: room-glow 2.4s ease-in-out infinite;
+}
+.room[data-design='legend'] .frame.r5 {
+  --glow: var(--r5);
+}
+@keyframes room-glow {
+  50% {
+    filter: drop-shadow(0 0 12px color-mix(in srgb, var(--glow) 85%, transparent));
+  }
+}
+
+/* ------------------------------------------------------------------ one trophy */
+.frame-open {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: zoom-in;
+}
+.frame-open:hover .frame-art {
+  filter: brightness(1.12);
+}
+.frame-open:focus-visible {
+  outline: 2px solid var(--accent-hi);
+  outline-offset: 2px;
+}
+dialog.trophy-dialog {
+  width: min(380px, calc(100vw - 32px));
+}
+.trophy-dialog .frame-art {
+  margin-top: 12px;
+  aspect-ratio: 28 / 18;
+  box-shadow: inset 0 0 0 2px var(--line);
+}
+.trophy-dialog .confirm-rows dd {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  flex-wrap: wrap;
+  text-align: right;
+  font: 500 14px/1.2 var(--font-body);
+}
+.trophy-dialog .confirm-actions {
+  flex-wrap: wrap;
+}
+.trophy-dialog a.btn {
+  text-decoration: none;
+}
+
+/* a question whose rows are sentences (publishing a room) */
+dialog.confirm-wordy {
+  width: min(420px, calc(100vw - 32px));
+}
+.confirm-wordy .confirm-rows > div {
+  display: grid;
+  justify-content: stretch;
+  gap: 6px;
+}
+.confirm-wordy .confirm-rows dd {
+  font: 400 14px/1.4 var(--font-body);
+}
+
+/* ------------------------------------------------------------------ an angler's public room */
+.angler {
+  max-width: 1100px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+/* a visitor has no player's header: the room's own bar stands in for it */
+.at-angler-guest .header,
+.at-angler-guest .ft-debug {
+  display: none;
+}
+.ang-nav {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.ang-nav a.btn,
+.ang-actions a.btn,
+.ang-notice a.btn {
+  text-decoration: none;
+}
+.ang-brand {
+  color: inherit;
+  text-decoration: none;
+}
+.ang-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 16px 24px;
+  padding: 18px 20px;
+  background: var(--panel);
+  box-shadow: var(--px-border);
+}
+.ang-who {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.ang-kicker {
+  font: 600 11px/1 var(--font-body);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.ang-addr {
+  margin: 0;
+  font: 700 26px/1.1 var(--font-px);
+  color: var(--text);
+  text-shadow: 2px 2px 0 var(--title-shadow);
+  overflow-wrap: anywhere;
+}
+.ang-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.ang-stats {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.ang-stat {
+  display: grid;
+  gap: 5px;
+  min-width: 84px;
+  padding: 9px 12px;
+  background: var(--panel-2);
+  box-shadow: inset 0 0 0 1px var(--line-soft);
+}
+.ang-stat .k {
+  font: 600 10.5px/1 var(--font-body);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.ang-stat .v {
+  font: 600 15px/1.2 var(--font-body);
+  color: var(--text);
+}
+.ang-room {
+  padding: 16px;
+  background: var(--panel);
+  box-shadow: var(--px-border);
+}
+.ang-notice {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 44px 20px;
+  text-align: center;
+}
+.ang-notice h1 {
+  margin: 0;
+  font: 700 20px/1.25 var(--font-px);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.ang-notice p {
+  margin: 0;
+  max-width: 52ch;
+  line-height: 1.5;
+}
+.addr-explorer {
+  margin-left: 6px;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+@container (max-width: 470px) {
+  .room-designs {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 720px) {
+  .angler {
+    padding: 12px;
+    gap: 12px;
+  }
+  .ang-head {
+    grid-template-columns: 1fr;
+    padding: 14px;
+  }
+  .ang-stats {
+    justify-content: flex-start;
+  }
+  .ang-stat {
+    flex: 1 1 120px;
+  }
+  .ang-addr {
+    font-size: 21px;
+  }
+  .ang-room {
+    padding: 10px;
+  }
+  .ang-nav .wordmark {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .room[data-design='legend'] .frame.r4,
+  .room[data-design='legend'] .frame.r5 {
+    animation: none;
+  }
+}
