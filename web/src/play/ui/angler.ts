@@ -55,6 +55,27 @@ function ask(address: string, again = false): void {
   });
 }
 
+/**
+ * Reads the room that is on screen once more, leaving it on screen meanwhile: its owner may have saved a fish,
+ * published it or taken it down since. `forgiving` keeps what is shown when this read fails (the next one is a
+ * moment away); otherwise the failure is shown, so that a room is never older than the last time it was opened.
+ */
+function reread(address: string, forgiving: boolean): void {
+  void readPublicRoom(address).then((answer) => {
+    if (loaded.for !== address) return;
+    if (forgiving && answer.state === 'error' && loaded.answer) return;
+    loaded = { for: address, answer };
+    redraw();
+  });
+}
+
+/** Called now and then while the game is open: an open room follows the chain. */
+export function refreshAngler(): void {
+  if (!atAngler()) return;
+  const address = anglerInHash();
+  if (address && loaded.for === address && loaded.answer) reread(address, true);
+}
+
 const trophies = (room: PublicRoom): Trophy[] =>
   room.fish.map((f) => ({
     id: f.id,
@@ -233,10 +254,15 @@ export function initAngler(host: HTMLElement, guest: () => boolean): () => void 
     () => sigOf(location.hash, loaded.for, loaded.answer, ui, copied, state.wallet?.address, isGuest()),
     () => body(),
   );
+  let open = false;
   return () => {
-    if (!atAngler()) return;
+    const entered = atAngler() && !open;
+    open = atAngler();
+    if (!open) return;
     const address = anglerInHash();
-    if (address) ask(address);
+    // coming back to a room that was read before: what it was is shown at once, and read again
+    if (address && entered && loaded.for === address && loaded.answer) reread(address, false);
+    else if (address) ask(address);
     redraw();
   };
 }

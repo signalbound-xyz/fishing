@@ -92,7 +92,9 @@ no identifier of the wallet provider, no balances, no fish that were not saved.
    Only fish that are in both are shown. Nothing about a fish is ever copied anywhere.
 3. `GameLens.playerView(owner)`: what the account has discovered (which unlocks designs) and its records.
 
-A read that fails shows "try again"; it never shows an old room and never empties one.
+A room is read when its page is opened, again every time the page is come back to, and every 20 seconds while
+it stays open, so a fish saved, a `Publish` or an `Unpublish` shows up without a reload. A read that fails on
+opening shows "try again"; a failed background read keeps what is on screen until the next one.
 
 ## Moving from the browser-only room
 

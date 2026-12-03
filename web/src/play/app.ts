@@ -7,7 +7,7 @@ import { initTackle } from '../tackle/page';
 import { h } from '../ui/dom';
 import { toast } from '../ui/toast';
 import { initCollection, openCollection, type CollectionView } from './ui/collection';
-import { anglerTitle, atAngler, initAngler } from './ui/angler';
+import { anglerTitle, atAngler, initAngler, refreshAngler } from './ui/angler';
 import { initCup, tickCup } from './ui/cup';
 import { initHunt, tickHunt } from './ui/hunt';
 import { dailyBadge, initDaily } from './ui/daily';
@@ -295,6 +295,8 @@ if (CHAIN) {
     void refreshStandings();
     // what another device did to the Trophy Room
     void roomSync.refresh();
+    // and what its owner did to the room a visitor has open
+    refreshAngler();
   }, 20_000);
   void catalogMismatches()
     .then((diff) => {
