@@ -5,11 +5,12 @@
  */
 import { audio } from '../audio';
 import { unheardWins } from '../audio/cues';
-import { CHAIN_ID } from '../config';
+import { winsHeardKey } from '../game/huntStore';
 import { state } from '../store';
-import { hunts, isFinal } from './hunt';
+import { HUNT_SCOPE, hunts, isFinal } from './hunt';
 
-const key = (me: string): string => `onchain-fishing:hunt-wins-heard:${CHAIN_ID}:${me}`;
+// per hunt contract: season 0 of the hunt before this one is another season
+const key = (me: string): string => winsHeardKey(HUNT_SCOPE, me);
 
 export function hearHuntWins(): void {
   const me = state.wallet?.address.toLowerCase();

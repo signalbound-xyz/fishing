@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { mulberry32 } from './lab';
-import { EXAMPLE_WEEK, RUSH_HOURS, TARGET_HITS, eligible, entries, fitBase, hourShares, huntsOf, outlook, playHunt, playWeeks } from './week';
+import { EXAMPLE_WEEK, PLANNED, RUSH_HOURS, TARGET_HITS, eligible, entries, fitBase, hourShares, huntsOf, outlook, playHunt, playWeeks } from './week';
 
 const hunts = huntsOf(EXAMPLE_WEEK);
-/** The crowd the repository's week file is set for: the testnet's handful of players, and a few more. */
-const PLANNED = 10;
 
 describe('the weekly season, simulated', () => {
   it('the week file carries the base chances the model fits to its crowd', () => {

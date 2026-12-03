@@ -163,7 +163,7 @@ function hookEnd(): HTMLElement {
             { class: 'ld-prize-text' },
             h('span', { class: `ld-pill${live ? ' live' : ''}`, text: live ? 'Season Hunt · live' : 'Season Hunt · soon' }),
             h('b', { text: prize.name }),
-            h('span', { text: `${blend(prize.prize)} BLEND to the first angler who hooks the ${SPECIES[prize.speciesId]?.name ?? 'prize fish'}.` }),
+            h('span', { text: `${blend(prize.prize)} BLEND to the first angler who hooks the ${SPECIES[prize.speciesId]?.name ?? 'prize fish'}${hunts.landingRule === true ? ' and lands the catch of that cast' : ''}.` }),
           ),
           h('span', { class: 'ld-go', text: 'See the hunt →' }),
         )

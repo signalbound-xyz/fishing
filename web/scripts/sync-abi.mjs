@@ -66,6 +66,7 @@ if (existsSync(depDir)) {
       ...(d.bottles ? { bottles: d.bottles } : {}),
       ...(d.dailyRewards ? { dailyRewards: d.dailyRewards } : {}),
       ...(d.seasonHunt ? { seasonHunt: d.seasonHunt } : {}),
+      ...(Array.isArray(d.seasonHuntLegacy) && d.seasonHuntLegacy.length ? { seasonHuntLegacy: d.seasonHuntLegacy } : {}),
       ...(d.trophyRooms ? { trophyRooms: d.trophyRooms } : {}),
     };
   }
@@ -74,7 +75,7 @@ if (!existsSync(depDir) && existsSync(depDst)) {
   console.warn('[sync] ../deployments not found, keeping existing deployments.ts');
 } else {
   const type =
-    'export interface Deployment {\n  chainId: number;\n  startBlock: number;\n  game: `0x${string}`;\n  fish: `0x${string}`;\n  lens: `0x${string}`;\n  pearl: `0x${string}`;\n  market: `0x${string}`;\n  /** Set once the BLEND → PEARL exchange is deployed. */\n  blend?: `0x${string}`;\n  exchange?: `0x${string}`;\n  /** Set once the tournaments are deployed. */\n  tournaments?: `0x${string}`;\n  /** The BLEND bottle pool, once the game pays bottles out of it. */\n  bottles?: `0x${string}`;\n  /** The reward for a full day of daily challenges, once it is deployed. Without it the client offers no claim. */\n  dailyRewards?: `0x${string}`;\n  /** The season hunt, once it is deployed. Without it the Season Hunt page says so. */\n  seasonHunt?: `0x${string}`;\n  /** The Trophy Rooms, once they are deployed. Without them a room stays in the browser and none is public. */\n  trophyRooms?: `0x${string}`;\n}\n';
+    'export interface Deployment {\n  chainId: number;\n  startBlock: number;\n  game: `0x${string}`;\n  fish: `0x${string}`;\n  lens: `0x${string}`;\n  pearl: `0x${string}`;\n  market: `0x${string}`;\n  /** Set once the BLEND → PEARL exchange is deployed. */\n  blend?: `0x${string}`;\n  exchange?: `0x${string}`;\n  /** Set once the tournaments are deployed. */\n  tournaments?: `0x${string}`;\n  /** The BLEND bottle pool, once the game pays bottles out of it. */\n  bottles?: `0x${string}`;\n  /** The reward for a full day of daily challenges, once it is deployed. Without it the client offers no claim. */\n  dailyRewards?: `0x${string}`;\n  /** The season hunt, once it is deployed. Without it the Season Hunt page says so. */\n  seasonHunt?: `0x${string}`;\n  /** Hunt contracts that were replaced, newest first. The game takes no casts from them; their results and prizes stay there. */\n  seasonHuntLegacy?: `0x${string}`[];\n  /** The Trophy Rooms, once they are deployed. Without them a room stays in the browser and none is public. */\n  trophyRooms?: `0x${string}`;\n}\n';
   writeFileSync(
     depDst,
     `${header}${type}\nexport const deployments: Record<string, Deployment> = ${JSON.stringify(deployments, null, 2)};\n`,

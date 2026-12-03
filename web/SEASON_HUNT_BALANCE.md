@@ -216,6 +216,28 @@ The ticket is the break-even one of the table above, 512 PEARL. “Worth” is t
 | Enthusiast | 2.40% | 1,141 PEARL | 512 PEARL | ×0.4 | 21 |
 | Best equipped | 2.77% | 1,316 PEARL | 512 PEARL | ×0.4 | 21 |
 
+### Version 2: from a hooked target to a catch that can win
+
+On a version 2 hunt, hooking the target is not enough: the seasonal cast must also end with a landed fish. The two are independent, so of the casts that hook the target only the share whose fish bites and is reeled in can win. That share, by angler, from the cast model of the main game with the reel judge on (`sim/lab.ts`, the model players of the reel simulation):
+
+| Angler | Water | A fish bites | The reel fight is won | The cast ends with a landed fish |
+|---|---|---|---|---|
+| Newcomer | Village Pond | 65% | 99% | 64% |
+| Regular | Forest River | 71% | 100% | 71% |
+| Enthusiast | Deep Lake | 65% | 94% | 61% |
+| Best equipped | Northern Sea | 65% | 99% | 64% |
+
+What that does to a season of 7 days under the recommended table, for the small crowds of a testnet. "Fitted to hooks" is the base chance of the first hunt contract's rule (3 hooks expected): under version 2 it leaves fewer hits that can win and more seasons without a winner. "Fitted to landed hits" is the base chance that brings the 3 back; it is the number a version 2 season should carry.
+
+| Anglers | Fitted to hooks | Hits that can win at that chance | Nobody wins | Fitted to landed hits | Hooks expected | Hits that can win | Nobody wins |
+|---|---|---|---|---|---|---|---|
+| 1 | 1 in 30 | 1.20 | 30.0% | 1 in 30 | 1.87 | 1.20 | 30.0% |
+| 5 | 1 in 214 | 1.94 | 14.4% | 1 in 138 | 4.65 | 3.00 | 5.0% |
+| 10 | 1 in 381 | 1.99 | 13.7% | 1 in 253 | 4.52 | 3.00 | 5.0% |
+| 25 | 1 in 1,080 | 1.97 | 13.9% | 1 in 709 | 4.56 | 3.00 | 5.0% |
+| 50 | 1 in 2,090 | 1.98 | 13.8% | 1 in 1,380 | 4.54 | 3.00 | 5.0% |
+| 100 | 1 in 4,280 | 1.98 | 13.8% | 1 in 2,830 | 4.55 | 3.00 | 5.0% |
+
 ### A ticket earned, not bought
 
 PEARL is also earned by fishing, and energy is free. A wallet that fishes the pond with all its energy and sells every fish earns about 1,144 PEARL a day, 8,005 a week. This is what a ticket costs such a wallet in its own time, every season:
@@ -250,9 +272,9 @@ sampling. What they say:
    wallet and season, on top of the one-time `minLevel`; it is not a wall.
 
 A way to use it that follows from this: no ticket on the easy hunt, and on the medium and hard hunts the
-break-even price for the crowd expected, rounded up. For `2026-w50` (prizes of 200, 300 and 500 BLEND) and a crowd
-of 100 that is 0, about 310 and about 520 PEARL. The week file in the repository has no `ticketPearl` lines: the
-hunt on Fluent Testnet sells no tickets, and the price is the organiser's decision.
+break-even price for the crowd expected, rounded up. For prizes of 200, 300 and 500 BLEND and a crowd of 100
+that is 0, about 310 and about 520 PEARL. The week files in the repository have no `ticketPearl` lines: the first
+week on the version 2 hunt is free on purpose, and the price is the organiser's decision.
 
 Assumptions to keep in mind: the pack fishes free tackle at the pond at the daily cap, which is its cheapest
 wallet; the honest crowd is the model crowd; a season is won 95% of the time. A pack with paid tackle has a
@@ -262,8 +284,17 @@ larger share per wallet and a larger cost per wallet; the tables do not cover it
 
 A weekly season is three hunts one after another, each a season of the contract with its own fish, rules and
 prize (see "Weekly seasons" in [SEASON_HUNT.md](../SEASON_HUNT.md)). `pnpm sim:week` (`sim/week.ts`,
-`sim/week.sim.ts`) reads the repository's week file, `contracts/script/seasons/weeks/2026-w50.json`, and rewrites
-the tables of this section, so they describe the rules that would be created and not a copy of them.
+`sim/week.sim.ts`) reads the repository's week file, `contracts/script/seasons/weeks/2026-w49.json` (another one
+with `WEEK=<id> pnpm sim:week`), and rewrites the tables of this section, so they describe the rules that would be
+created and not a copy of them.
+
+**The simulation plays the rule of a version 2 hunt.** Hooking the target is not enough: the seasonal cast must
+also end with a landed fish. So a hit is counted only for the share of an angler's casts on which a fish bites
+and the reel fight is won, taken from the cast model of the main game with the reel judge on (`landingOf` in
+`sim/hunt.ts`: about two casts in three for the model anglers, by water and tackle). Every "hits" number below is
+of hits that can win; "hooks" is what the draw alone gives, and the gap between the two is what the landing rule
+costs. The page shows the chance to hook the target and says in words that landing is not in it; it never shows
+the combined number as if it were the contract's.
 
 **What makes a hunt harder.** Not a rarer fish alone: the target's ordinary rarity plays no part in the seasonal
 draw, and ordinary fishing odds, equipment attributes, energy and cast prices are not touched. A hunt's difficulty
@@ -279,11 +310,15 @@ is five numbers of its own rules:
 
 The prizes follow the same order: 20%, 30% and 50% of the pool.
 
-**What the first testnet week is balanced for.** A crowd of ten, about what the testnet has. The base chances in
-the file are the ones `fitBase` gives for ten model anglers (1 in 86, 1 in 121, 1 in 147), and a test fails if the
-file and the model disagree. The tables then say, for that crowd: a winner in 95%, 92% and 86% of hunts; half of
-the hunts over after 9, 11 and 25 hours; about three weeks in four pay all three prizes, and about one week in a
-hundred has every hunt over within two hours of opening.
+**What the first version 2 week is balanced for.** A crowd of five, about what the testnet has (six wallets
+played in the three weeks before it, three of them in its own week). The base chances in the file are the ones
+`fitBase` gives for five model anglers under the landing rule (1 in 31, 1 in 42, 1 in 51 to hook the target; for
+a newcomer at the pond that is about 1 in 49 and 1 in 65 for a cast that can win), and a test fails if the file
+and the model disagree. The tables then say, for that crowd: a winner in 95%, 92% and 86% of hunts; half of the
+hunts over after 9, 11 and 25 hours; about three weeks in four pay all three prizes, and about one week in a
+hundred has every hunt over within two hours of opening. With a single angler fishing, the first two hunts are
+won about half of the time each and no model newcomer can enter the third. If ten times the crowd comes, every
+hunt is over within the hour: a week's chances are for the crowd it was written for.
 
 **What the simulation assumes**, beyond the season simulation above:
 
@@ -297,9 +332,12 @@ hundred has every hunt over within two hours of opening.
   it is a guess: nobody has watched a hunt open yet. At 30% the easy hunt would be over within two hours about
   four times in ten.
 - *The Hard hunt on a small testnet.* With level 3 required and no Village Pond, more than half of the model crowd
-  cannot enter: 4 of 10. That is the intent (it is the hunt progress is for), and it is also why its prize is the
-  largest. If the real crowd has nobody at level 3 the hunt cannot be won; check before announcing a week (four
-  recent testnet players were at levels 1, 1, 2 and 4 on 25 November 2026) and lower `minLevel` in the file if so.
+  cannot enter: 2 of 5. That is the intent (it is the hunt progress is for), and it is also why its prize is the
+  largest. If the real crowd has nobody at level 3 the hunt cannot be won; check before announcing a week and
+  lower `minLevel` in the file if so. On 3 December 2026 the six recent testnet players were at levels 1, 1, 1,
+  1, 2 and 4: one could enter that day. Level 3 is 300 XP, which also opens the Forest River: about a day of
+  fishing the pond, and the Hard hunt opens on the fifth day of the week, so it is within reach of anybody who
+  plays the first two hunts.
 - *One angler, three hunts.* The three hunts are drawn independently. The same wallet may win more than one of
   them; nothing in the contract or in the model stops it.
 
@@ -310,9 +348,9 @@ casts of the week before, hunt by hunt, and the file is the place to do it: `pnp
 value for each size.
 
 <!-- sim:week:begin -->
-### The three hunts of `2026-w50` ("The Three Strays")
+### The three hunts of `2026-w49` ("The First Landing")
 
-From `contracts/script/seasons/weeks/2026-w50.json`: 7 days from 2026-12-07T00:00:00Z, 1,000 BLEND in all.
+From `contracts/script/seasons/weeks/2026-w49.json`: 7 days from 2026-12-04T00:00:00Z, 1,000 BLEND in all.
 
 | Hunt | Difficulty | Runs | Prize | Target | Waters (bonus) | Level | Casts a day | Tackle cap | Best tackle | Set for |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -322,52 +360,77 @@ From `contracts/script/seasons/weeks/2026-w50.json`: 7 days from 2026-12-07T00:0
 
 ### Who can enter, and how they fish each hunt
 
-The model anglers of the season simulation, with a level and opened waters each. A cell is the water the angler fishes, the seasonal casts a day, and the chance of a cast against the base chance; "cannot enter" is the level or the waters.
+The model anglers of the season simulation, with a level and opened waters each. A cell is the water the angler fishes, the seasonal casts a day, the chance of a cast against the base chance, and how many of their casts end with a landed fish; "cannot enter" is the level or the waters.
 
 | Angler | Share of the crowd | Level | Waters opened | 1. The Gilded Guest | 2. The Night Catfish | 3. The Wandering Bluefin |
 |---|---|---|---|---|---|---|
-| Newcomer | 55% | 2 | Village Pond | Village Pond, 8 a day, ×1.00 | Village Pond, 8 a day, ×1.00 | cannot enter |
-| Regular | 30% | 5 | Village Pond, Forest River, Deep Lake | Forest River, 14 a day, ×1.30 | Deep Lake, 14 a day, ×1.70 | Deep Lake, 12 a day, ×1.85 |
-| Enthusiast | 12% | 8 | Village Pond, Forest River, Deep Lake, Northern Sea | Forest River, 18 a day, ×1.50 | Deep Lake, 16 a day, ×2.00 | Northern Sea, 12 a day, ×2.60 |
-| Best equipped | 3% | 12 | Village Pond, Forest River, Deep Lake, Northern Sea | Village Pond, 20 a day, ×1.50 | Village Pond, 16 a day, ×2.00 | Northern Sea, 12 a day, ×3.00 |
+| Newcomer | 55% | 2 | Village Pond | Village Pond, 8 a day, ×1.00, 64% landed | Village Pond, 8 a day, ×1.00, 64% landed | cannot enter |
+| Regular | 30% | 5 | Village Pond, Forest River, Deep Lake | Forest River, 14 a day, ×1.30, 71% landed | Deep Lake, 14 a day, ×1.70, 66% landed | Deep Lake, 12 a day, ×1.85, 66% landed |
+| Enthusiast | 12% | 8 | Village Pond, Forest River, Deep Lake, Northern Sea | Forest River, 18 a day, ×1.50, 69% landed | Forest River, 16 a day, ×1.95, 69% landed | Northern Sea, 12 a day, ×2.60, 62% landed |
+| Best equipped | 3% | 12 | Village Pond, Forest River, Deep Lake, Northern Sea | Forest River, 20 a day, ×1.50, 65% landed | Forest River, 16 a day, ×2.00, 65% landed | Northern Sea, 12 a day, ×3.00, 64% landed |
+
+### From a hooked target to a cast that can win
+
+Hooking the target is not enough: the seasonal cast must also end with a landed fish. With the base chances of the week file, per cast: the chance to hook the target (the number the page shows, exactly what the contract draws), the share of the angler's casts whose fish bites and is landed (the cast model of the main game, with the reel judge), and the two together, the chance that one cast is a hit that can win. No bite, a lost fight and a cast left in the water all fall in the gap between the two.
+
+| Hunt | Angler | Water | Hooks the target | Fish bites and is landed | A cast that can win |
+|---|---|---|---|---|---|
+| 1. The Gilded Guest | Newcomer | Village Pond | 1 in 31 | 64% | 1 in 49 |
+| 1. The Gilded Guest | Regular | Forest River | 1 in 24 | 71% | 1 in 34 |
+| 1. The Gilded Guest | Enthusiast | Forest River | 1 in 21 | 69% | 1 in 30 |
+| 1. The Gilded Guest | Best equipped | Forest River | 1 in 21 | 65% | 1 in 32 |
+| 2. The Night Catfish | Newcomer | Village Pond | 1 in 42 | 64% | 1 in 65 |
+| 2. The Night Catfish | Regular | Deep Lake | 1 in 25 | 66% | 1 in 37 |
+| 2. The Night Catfish | Enthusiast | Forest River | 1 in 22 | 69% | 1 in 31 |
+| 2. The Night Catfish | Best equipped | Forest River | 1 in 21 | 65% | 1 in 32 |
+| 3. The Wandering Bluefin | Newcomer | cannot enter | — | — | — |
+| 3. The Wandering Bluefin | Regular | Deep Lake | 1 in 28 | 66% | 1 in 41 |
+| 3. The Wandering Bluefin | Enthusiast | Northern Sea | 1 in 20 | 62% | 1 in 32 |
+| 3. The Wandering Bluefin | Best equipped | Northern Sea | 1 in 17 | 64% | 1 in 26 |
 
 ### Each hunt by crowd size, with the base chance fitted to the crowd
 
-The base chance is set so that the crowd hooks the fish the number of times the hunt is set for. Worked out from the model, not sampled. "Within 2 h" is the chance that the hunt is over 2 hours after it opens; "half are over by" is the median time to the first catch; "mean" is the average among the hunts that have a winner.
+The base chance is set so that the crowd makes the number of hits that can win (target hooked, fish landed) the hunt is set for; "hooks" is how many casts hook the target for that, landed or not. Where nobody of a crowd can enter, or the chance would pass the contract's cap, the row says so. Worked out from the model, not sampled. "Within 2 h" is the chance that the hunt is over 2 hours after it opens; "half are over by" is the median time to the first catch; "mean" is the average among the hunts that have a winner.
 
-| Hunt | Anglers | Can enter | Eligible casts | Base chance | Best tackle | A winner | No winner | Within 2 h | Half are over by | Mean time to the catch | Casts before the win |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1. The Gilded Guest | 10 | 10 | 216 | 1 in 86 | 1 in 58 | 95.0% | 5.0% | 28.2% | 8.8 h | 12.0 h | 61 |
-| 1. The Gilded Guest | 100 | 100 | 2,272 | 1 in 933 | 1 in 622 | 95.0% | 5.0% | 28.2% | 8.8 h | 12.0 h | 639 |
-| 1. The Gilded Guest | 1,000 | 1,000 | 22,720 | 1 in 9,330 | 1 in 6,220 | 95.0% | 5.0% | 28.2% | 8.8 h | 12.0 h | 6,389 |
-| 1. The Gilded Guest | 10,000 | 10,000 | 227,200 | 1 in 93,300 | 1 in 62,200 | 95.0% | 5.0% | 28.2% | 8.8 h | 12.0 h | 63,895 |
-| 2. The Night Catfish | 10 | 10 | 212 | 1 in 121 | 1 in 61 | 91.8% | 8.2% | 24.1% | 11.4 h | 13.5 h | 66 |
-| 2. The Night Catfish | 100 | 100 | 2,200 | 1 in 1,310 | 1 in 654 | 91.8% | 8.2% | 24.1% | 11.4 h | 13.5 h | 684 |
-| 2. The Night Catfish | 1,000 | 1,000 | 22,000 | 1 in 13,100 | 1 in 6,540 | 91.8% | 8.2% | 24.1% | 11.4 h | 13.5 h | 6,838 |
-| 2. The Night Catfish | 10,000 | 10,000 | 220,000 | 1 in 130,700 | 1 in 65,400 | 91.8% | 8.2% | 24.1% | 11.4 h | 13.5 h | 68,375 |
-| 3. The Wandering Bluefin | 10 | 4 | 144 | 1 in 147 | 1 in 49 | 86.5% | 13.5% | 13.7% | 25.0 h | 23.8 h | 49 |
-| 3. The Wandering Bluefin | 100 | 45 | 1,620 | 1 in 1,720 | 1 in 574 | 86.5% | 13.5% | 13.7% | 25.0 h | 23.8 h | 557 |
-| 3. The Wandering Bluefin | 1,000 | 450 | 16,200 | 1 in 17,200 | 1 in 5,740 | 86.5% | 13.5% | 13.7% | 25.0 h | 23.8 h | 5,565 |
-| 3. The Wandering Bluefin | 10,000 | 4,500 | 162,000 | 1 in 172,300 | 1 in 57,400 | 86.5% | 13.5% | 13.7% | 25.0 h | 23.8 h | 55,655 |
+| Hunt | Anglers | Can enter | Eligible casts | Base chance | Best tackle | Hooks | Hits that can win | A winner | No winner | Within 2 h | Half are over by | Mean time to the catch | Casts before the win |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1. The Gilded Guest | 1 | 1 | 16 | 1 in 15 | 1 in 10 | 1.07 | 0.69 | 49.7% | 50.3% | 7.3% | never | 20.3 h | 7 |
+| 1. The Gilded Guest | 5 | 5 | 112 | 1 in 31 | 1 in 21 | 4.43 | 3.00 | 95.0% | 5.0% | 28.2% | 8.8 h | 12.0 h | 31 |
+| 1. The Gilded Guest | 10 | 10 | 216 | 1 in 59 | 1 in 39 | 4.41 | 3.00 | 95.0% | 5.0% | 28.2% | 8.8 h | 12.0 h | 61 |
+| 1. The Gilded Guest | 25 | 25 | 568 | 1 in 158 | 1 in 106 | 4.42 | 3.00 | 95.0% | 5.0% | 28.2% | 8.8 h | 12.0 h | 160 |
+| 1. The Gilded Guest | 50 | 50 | 1,124 | 1 in 312 | 1 in 208 | 4.41 | 3.00 | 95.0% | 5.0% | 28.2% | 8.8 h | 12.0 h | 316 |
+| 1. The Gilded Guest | 100 | 100 | 2,272 | 1 in 634 | 1 in 423 | 4.41 | 3.00 | 95.0% | 5.0% | 28.2% | 8.8 h | 12.0 h | 639 |
+| 2. The Night Catfish | 1 | 1 | 16 | 1 in 20 | 1 in 10 | 0.80 | 0.52 | 40.3% | 59.7% | 5.5% | never | 21.0 h | 7 |
+| 2. The Night Catfish | 5 | 5 | 108 | 1 in 42 | 1 in 21 | 3.75 | 2.50 | 91.8% | 8.2% | 24.1% | 11.4 h | 13.5 h | 34 |
+| 2. The Night Catfish | 10 | 10 | 212 | 1 in 80 | 1 in 40 | 3.77 | 2.50 | 91.8% | 8.2% | 24.1% | 11.4 h | 13.5 h | 66 |
+| 2. The Night Catfish | 25 | 25 | 548 | 1 in 214 | 1 in 107 | 3.77 | 2.50 | 91.8% | 8.2% | 24.1% | 11.4 h | 13.5 h | 170 |
+| 2. The Night Catfish | 50 | 50 | 1,092 | 1 in 425 | 1 in 212 | 3.77 | 2.50 | 91.8% | 8.2% | 24.1% | 11.4 h | 13.5 h | 339 |
+| 2. The Night Catfish | 100 | 100 | 2,200 | 1 in 862 | 1 in 431 | 3.77 | 2.50 | 91.8% | 8.2% | 24.1% | 11.4 h | 13.5 h | 684 |
+| 3. The Wandering Bluefin | 1 | 0 | 0 | — | — | 0 | 0 | 0% | 100% | 0% | never | — | — |
+| 3. The Wandering Bluefin | 5 | 2 | 72 | 1 in 51 | 1 in 17 | 3.14 | 2.00 | 86.5% | 13.5% | 13.7% | 25.0 h | 23.8 h | 25 |
+| 3. The Wandering Bluefin | 10 | 4 | 144 | 1 in 95 | 1 in 32 | 3.08 | 2.00 | 86.5% | 13.5% | 13.7% | 25.0 h | 23.8 h | 49 |
+| 3. The Wandering Bluefin | 25 | 11 | 396 | 1 in 276 | 1 in 92 | 3.09 | 2.00 | 86.5% | 13.5% | 13.7% | 25.0 h | 23.8 h | 136 |
+| 3. The Wandering Bluefin | 50 | 22 | 792 | 1 in 540 | 1 in 180 | 3.09 | 2.00 | 86.5% | 13.5% | 13.7% | 25.0 h | 23.8 h | 272 |
+| 3. The Wandering Bluefin | 100 | 45 | 1,620 | 1 in 1,110 | 1 in 372 | 3.09 | 2.00 | 86.5% | 13.5% | 13.7% | 25.0 h | 23.8 h | 557 |
 
-### What tackle and progress buy (1,000 anglers)
+### What tackle and progress buy (100 anglers)
 
 The share of each hunt’s casts and of its wins by kind of angler, and the same as an advantage: wins per cast against the hunt’s average.
 
 | Hunt | | Newcomer | Regular | Enthusiast | Best equipped |
 |---|---|---|---|---|---|
-| 1. The Gilded Guest | Anglers who can enter | 550 | 300 | 120 | 30 |
+| 1. The Gilded Guest | Anglers who can enter | 55 | 30 | 12 | 3 |
 | | Share of the casts | 39% | 37% | 19% | 5% |
-| | Share of the wins | 31% | 39% | 23% | 6% |
-| | Wins per cast, against the average | ×0.81 | ×1.05 | ×1.22 | ×1.22 |
-| 2. The Night Catfish | Anglers who can enter | 550 | 300 | 120 | 30 |
+| | Share of the wins | 30% | 41% | 23% | 6% |
+| | Wins per cast, against the average | ×0.77 | ×1.10 | ×1.23 | ×1.16 |
+| 2. The Night Catfish | Anglers who can enter | 55 | 30 | 12 | 3 |
 | | Share of the casts | 40% | 38% | 17% | 4% |
-| | Share of the wins | 27% | 44% | 24% | 6% |
-| | Wins per cast, against the average | ×0.67 | ×1.14 | ×1.35 | ×1.35 |
-| 3. The Wandering Bluefin | Anglers who can enter | — | 300 | 120 | 30 |
+| | Share of the wins | 26% | 44% | 24% | 6% |
+| | Wins per cast, against the average | ×0.66 | ×1.15 | ×1.37 | ×1.33 |
+| 3. The Wandering Bluefin | Anglers who can enter | — | 30 | 12 | 3 |
 | | Share of the casts | — | 67% | 27% | 7% |
-| | Share of the wins | — | 58% | 33% | 9% |
-| | Wins per cast, against the average | — | ×0.87 | ×1.22 | ×1.41 |
+| | Share of the wins | — | 60% | 31% | 9% |
+| | Wins per cast, against the average | — | ×0.89 | ×1.16 | ×1.41 |
 
 ### The week as a whole, fitted to its crowd
 
@@ -375,20 +438,22 @@ The share of each hunt’s casts and of its wins by kind of angler, and the same
 
 | Anglers | 3 winners | 2 | 1 | None | Every hunt over within 2 h | A hunt still on a day after it opened | Share of the pool paid out |
 |---|---|---|---|---|---|---|---|
+| 1 | 0% | 20% | 50% | 29.9% | 0.0% | 93% | 22% |
+| 5 | 76% | 23% | 2% | 0.1% | 0.9% | 73% | 90% |
 | 10 | 76% | 22% | 2% | 0.1% | 0.9% | 73% | 90% |
-| 100 | 76% | 22% | 2% | 0.1% | 0.8% | 73% | 90% |
-| 1,000 | 76% | 22% | 2% | 0.1% | 0.9% | 73% | 90% |
-| 10,000 | 75% | 23% | 2% | 0.1% | 0.9% | 73% | 90% |
+| 25 | 76% | 22% | 2% | 0.1% | 0.9% | 72% | 90% |
+| 50 | 75% | 23% | 2% | 0.0% | 0.9% | 73% | 90% |
+| 100 | 76% | 22% | 2% | 0.0% | 0.9% | 73% | 90% |
 
 ### The week file as written, when another crowd comes
 
-The file's base chances are fitted to 10 anglers. Each cell: no winner / over within 2 h / half are over by.
+The file's base chances are fitted to 5 anglers. Each cell: no winner / over within 2 h / half are over by.
 
-| Hunt | Base chance in the file | 10 come | 100 come | 1,000 come | 10,000 come |
-|---|---|---|---|---|---|
-| 1. The Gilded Guest | 1 in 86 | 5% / 28% / 8.8 h | 0% / 97% / 0.4 h | 0% / 100% / 0.0 h | 0% / 100% / 0.0 h |
-| 2. The Night Catfish | 1 in 121 | 8% / 24% / 11.4 h | 0% / 95% / 0.5 h | 0% / 100% / 0.0 h | 0% / 100% / 0.0 h |
-| 3. The Wandering Bluefin | 1 in 147 | 14% / 14% / 25.0 h | 0% / 82% / 0.8 h | 0% / 100% / 0.1 h | 0% / 100% / 0.0 h |
+| Hunt | Base chance in the file | 1 come | 5 come | 10 come | 25 come | 50 come | 100 come |
+|---|---|---|---|---|---|---|---|
+| 1. The Gilded Guest | 1 in 31 | 72% / 4% / never | 5% / 28% / 8.8 h | 0% / 46% / 2.7 h | 0% / 81% / 0.8 h | 0% / 96% / 0.4 h | 0% / 100% / 0.2 h |
+| 2. The Night Catfish | 1 in 42 | 78% / 3% / never | 8% / 24% / 11.4 h | 1% / 41% / 4.0 h | 0% / 75% / 1.0 h | 0% / 94% / 0.5 h | 0% / 100% / 0.2 h |
+| 3. The Wandering Bluefin | 1 in 51 | 100% / 0% / never | 14% / 14% / 25.0 h | 2% / 24% / 11.5 h | 0% / 55% / 1.7 h | 0% / 79% / 0.9 h | 0% / 96% / 0.4 h |
 
 ### How many hits to set a hunt for
 

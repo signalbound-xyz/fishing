@@ -8,7 +8,7 @@ import { expect, it } from 'vitest';
 import { LURES, RODS } from '../src/tackle/catalog';
 import { LOCATIONS } from '../src/game/content';
 import { CHANCE_UNIT, chanceOf, oddsText } from '../src/game/hunt';
-import { ANGLERS, CONFIGS, DAILY_ATTEMPTS, ENERGY_PER_DAY, RECOMMENDED, SEASON_DAYS, anglerShare, bestPack, breakEvenTicket, calibrate, castsPerDay, crowd, multipliers, packOf, packWalletCasts, pondPearlPerCast, pondXpPerCast, runSeasons, seasonCost, seasonEnergy, shareWorth, sybilShare, weightedAttempts } from './hunt';
+import { ANGLERS, CONFIGS, DAILY_ATTEMPTS, ENERGY_PER_DAY, RECOMMENDED, SEASON_DAYS, anglerShare, bestPack, breakEvenTicket, calibrate, calibrateLanded, castsPerDay, landingOf, weightedLanded, crowd, multipliers, packOf, packWalletCasts, pondPearlPerCast, pondXpPerCast, runSeasons, seasonCost, seasonEnergy, shareWorth, sybilShare, weightedAttempts } from './hunt';
 import { PEARL_PER_BLEND } from '../src/game/content';
 import { mulberry32 } from './lab';
 
@@ -16,6 +16,8 @@ const BEGIN = '<!-- sim:hunt:begin -->';
 const END = '<!-- sim:hunt:end -->';
 const CROWDS = [10, 100, 1000, 10_000];
 const SEASONS = 20_000;
+/** The crowds of a testnet: the handful that plays now, and what a good week might bring. */
+const SMALL = [1, 5, 10, 25, 50, 100];
 const pct = (x: number, digits = 0): string => `${(x * 100).toFixed(digits)}%`;
 const num = (x: number): string => Math.round(x).toLocaleString('en-US');
 
@@ -172,6 +174,34 @@ it('writes the season hunt numbers', () => {
     const share = anglerShare(RECOMMENDED, 100, a);
     const worth = shareWorth(share, 500);
     out.push(`| ${a.name} | ${pct(share, 2)} | ${num(worth)} PEARL | ${num(even)} PEARL | ×${(even / worth).toFixed(1)} | ${num(even / pond)} |`);
+  }
+  out.push('');
+
+  // ---------------------------------------------------------------- version 2: the fish must be landed
+  out.push('### Version 2: from a hooked target to a catch that can win', '');
+  out.push(
+    'On a version 2 hunt, hooking the target is not enough: the seasonal cast must also end with a landed fish. The two are independent, so of the casts that hook the target only the share whose fish bites and is reeled in can win. That share, by angler, from the cast model of the main game with the reel judge on (`sim/lab.ts`, the model players of the reel simulation):',
+    '',
+  );
+  out.push('| Angler | Water | A fish bites | The reel fight is won | The cast ends with a landed fish |', '|---|---|---|---|---|');
+  ANGLERS.forEach((a, k) => {
+    const l = landingOf(k);
+    out.push(`| ${a.name} | ${LOCATIONS[a.water].name} | ${pct(l.bite)} | ${pct(l.fight)} | ${pct(l.landed)} |`);
+  });
+  out.push('');
+  out.push(
+    `What that does to a season of ${SEASON_DAYS} days under the recommended table, for the small crowds of a testnet. "Fitted to hooks" is the base chance of the first hunt contract's rule (3 hooks expected): under version 2 it leaves fewer hits that can win and more seasons without a winner. "Fitted to landed hits" is the base chance that brings the 3 back; it is the number a version 2 season should carry.`,
+    '',
+  );
+  out.push('| Anglers | Fitted to hooks | Hits that can win at that chance | Nobody wins | Fitted to landed hits | Hooks expected | Hits that can win | Nobody wins |', '|---|---|---|---|---|---|---|---|');
+  for (const n of SMALL) {
+    const hooks = calibrate(RECOMMENDED, n);
+    const landed = calibrateLanded(RECOMMENDED, n);
+    const canWin = (base: number): number => (weightedLanded(RECOMMENDED, n) * base) / CHANCE_UNIT;
+    const hooked = (base: number): number => (weightedAttempts(RECOMMENDED, n) * base) / CHANCE_UNIT;
+    out.push(
+      `| ${num(n)} | ${oddsText(hooks)} | ${canWin(hooks).toFixed(2)} | ${pct(Math.exp(-canWin(hooks)), 1)} | ${oddsText(landed)} | ${hooked(landed).toFixed(2)} | ${canWin(landed).toFixed(2)} | ${pct(Math.exp(-canWin(landed)), 1)} |`,
+    );
   }
   out.push('');
 

@@ -5,7 +5,8 @@
  *
  * A season names one target fish and a prize. A seasonal cast is an ordinary cast made through the hunt; on top of
  * the ordinary catch it is one attempt at the target, with a chance that depends on the rod, the lure and the water.
- * The first attempt, in the order the casts entered the chain, that hooks the target wins the whole prize.
+ * The first attempt, in the order the casts entered the chain, that hooks the target wins the whole prize; on a
+ * version 2 hunt (it answers `VERSION`) only when the fish of that same cast was landed as well.
  */
 
 import { encodeAbiParameters, keccak256, type Address, type Hex } from 'viem';

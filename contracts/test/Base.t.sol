@@ -65,14 +65,6 @@ abstract contract BaseTest is GameStateReader {
         }
     }
 
-    address internal constant HISTORY = 0x0000F90827F1C53a10cb7A02335B175320002935;
-    uint256 internal constant HISTORY_WINDOW = 8_191;
-    /// @dev The contract of EIP-2935 as the EIP gives it. Fluent serves the same interface from a system contract
-    ///      of its own (checked on the live network, web/live): the hash for one of the last 8,191 blocks, a
-    ///      revert for any other.
-    bytes internal constant HISTORY_CODE =
-        hex"3373fffffffffffffffffffffffffffffffffffffffe14604657602036036042575f35600143038111604257611fff81430311604257611fff9006545f5260205ff35b5f5ffd5b5f35611fff60014303065500";
-
     /// @dev What the chain does at the start of every block: the parent's hash goes into the ring.
     function _remember(uint256 blockNo, bytes32 hash) internal {
         vm.store(HISTORY, bytes32(blockNo % HISTORY_WINDOW), hash);

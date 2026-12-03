@@ -7,6 +7,10 @@
  * level and its waters), and WHEN in a hunt the casts are made, because a hunt that is over two hours after it
  * opens is the thing a week of three hunts is meant to survive.
  *
+ * The hunt it models is version 2 of the contract: a cast that hooks the target can win only when the fish of the
+ * same cast was landed. So a "hit" here is a hit that can win: the target's draw, times the share of the angler's
+ * casts that bite and are reeled in (`landingOf` in sim/hunt.ts). The base chance of a hunt is fitted to those.
+ *
  * The hunts are read from a week file of the repository, so the tables are about the rules that would be created,
  * not about a copy of them.
  */
@@ -14,14 +18,16 @@ import { readFileSync } from 'node:fs';
 import { LOCATIONS, TUNING } from '../src/game/content';
 import { CHANCE_UNIT, MAX_CHANCE, chanceOf, type HuntOdds } from '../src/game/hunt';
 import { planWeek, type Difficulty, type PlannedHunt, type WeekFile } from '../src/game/week';
-import { ANGLERS, crowd } from './hunt';
+import { ANGLERS, crowd, landingOf } from './hunt';
 
 export function readWeek(id: string): WeekFile {
   return JSON.parse(readFileSync(new URL(`../../contracts/script/seasons/weeks/${id}.json`, import.meta.url), 'utf8')) as WeekFile;
 }
 
-/** The week file the tables are written for. */
-export const EXAMPLE_WEEK = '2026-w50';
+/** The week file the tables are written for: the week on the chain, or `WEEK=<id> pnpm sim:week` for another. */
+export const EXAMPLE_WEEK = process.env.WEEK ?? '2026-w49';
+/** The crowd the week file's base chances are fitted to: the testnet's handful of anglers. */
+export const PLANNED = 5;
 
 /**
  * ASSUMPTIONS about the model anglers of sim/hunt.ts that a single season did not need: the game level of each
@@ -39,7 +45,7 @@ export const OPENED = [[0], [0, 1, 2], [0, 1, 2, 3], [0, 1, 2, 3]];
 export const EAGER = 0.15;
 export const RUSH_HOURS = 2;
 
-/** Hits a hunt is set for, by difficulty: what its base chance is fitted to. Fewer makes it last longer and end empty more often. */
+/** Hits that can win a hunt is set for, by difficulty: what its base chance is fitted to. Fewer makes it last longer and end empty more often. */
 export const TARGET_HITS: Record<Difficulty, number> = { easy: 3, medium: 2.5, hard: 2 };
 
 const ENERGY_PER_HOUR = 3600 / (30 * 60);
@@ -53,12 +59,14 @@ export interface Entry {
   casts: number;
   /** The chance of one cast as a multiple of the base chance. */
   mult: number;
+  /** The share of the casts that end with a fish landed: only those can win (the landing rule). */
+  land: number;
 }
 
 /**
  * What a kind of angler does in a hunt: nothing when its level is too low, its rod is not allowed or it has opened
- * none of the hunt's waters; otherwise it fishes the water that gives it the most chance a day, counting what the
- * water's energy lets it cast.
+ * none of the hunt's waters; otherwise it fishes the water that gives it the most chance a day of a hit that can
+ * win, counting what the water's energy lets it cast and how many of its casts there land a fish.
  */
 export function entryOf(h: PlannedHunt, kind: number): Entry | null {
   const a = ANGLERS[kind];
@@ -72,7 +80,8 @@ export function entryOf(h: PlannedHunt, kind: number): Entry | null {
     if (!OPENED[kind].includes(water)) continue;
     const casts = Math.min(a.wants, h.dailyAttempts, energyPerDay / LOCATIONS[water].energyCost);
     const mult = chanceOf(oddsOf(h, 1_000_000), a.rod, a.lure, water) / 1_000_000;
-    if (!best || casts * mult > best.casts * best.mult) best = { water, casts, mult };
+    const land = landingOf(kind, water).landed;
+    if (!best || casts * mult * land > best.casts * best.mult * best.land) best = { water, casts, mult, land };
   }
   return best;
 }
@@ -91,15 +100,19 @@ export function castsInHunt(h: PlannedHunt, n: number): number {
   return crowd(n).reduce((sum, people, i) => sum + (e[i] ? people * e[i].casts * (h.durationHours / 24) : 0), 0);
 }
 
-/** The same casts, each counted at its multiple of the base chance: times the base chance, the hits to expect. */
-export function weightedCasts(h: PlannedHunt, n: number): number {
+/**
+ * The same casts, each counted at its multiple of the base chance and by the share that lands a fish: times the
+ * base chance, the hits that can win. `landed: false` counts the target's draw alone (hooked, landed or not).
+ */
+export function weightedCasts(h: PlannedHunt, n: number, landed = true): number {
   const e = entries(h);
-  return crowd(n).reduce((sum, people, i) => sum + (e[i] ? people * e[i].casts * e[i].mult * (h.durationHours / 24) : 0), 0);
+  return crowd(n).reduce((sum, people, i) => sum + (e[i] ? people * e[i].casts * e[i].mult * (landed ? e[i].land : 1) * (h.durationHours / 24) : 0), 0);
 }
 
 /**
- * The base chance, in billionths, at which a crowd of `n` hooks the hunt's fish `hits` times on average. Never
- * above what the contract takes for the hunt's cap, and null when nobody in such a crowd can enter.
+ * The base chance, in billionths, at which a crowd of `n` makes `hits` hits that can win on average: the target
+ * hooked and the fish of that cast landed. Never above what the contract takes for the hunt's cap (a small crowd
+ * meets it, and then expects fewer hits than it is set for), and null when nobody in such a crowd can enter.
  */
 export function fitBase(h: PlannedHunt, n: number, hits = TARGET_HITS[h.difficulty]): number | null {
   const w = weightedCasts(h, n);
@@ -119,11 +132,11 @@ export function hourShares(hours: number): number[] {
   return out;
 }
 
-/** Hits to expect in each hour of the hunt, from a crowd of `n` at base chance `base`. */
+/** Hits that can win to expect in each hour of the hunt, from a crowd of `n` at base chance `base`. */
 export function hazard(h: PlannedHunt, n: number, base: number): number[] {
   const e = entries(h);
   const people = crowd(n);
-  const perDay = ANGLERS.reduce((sum, _, i) => sum + (e[i] ? (people[i] * e[i].casts * chanceOf(oddsOf(h, base), ANGLERS[i].rod, ANGLERS[i].lure, e[i].water)) / CHANCE_UNIT : 0), 0);
+  const perDay = ANGLERS.reduce((sum, _, i) => sum + (e[i] ? (people[i] * e[i].casts * e[i].land * chanceOf(oddsOf(h, base), ANGLERS[i].rod, ANGLERS[i].lure, e[i].water)) / CHANCE_UNIT : 0), 0);
   return hourShares(h.durationHours).map((share) => perDay * share);
 }
 
@@ -131,8 +144,10 @@ export interface HuntOutlook {
   eligible: number;
   /** Casts made if the hunt runs to its end. */
   casts: number;
-  /** Hits to expect over the whole hunt. */
+  /** Hits that can win to expect over the whole hunt: the target hooked and the fish of the cast landed. */
   hits: number;
+  /** Casts that hook the target to expect, landed or not: what the draw alone gives. */
+  hooked: number;
   winner: number;
   noWinner: number;
   /** The chance that the fish is hooked within the first two hours. */
@@ -178,13 +193,14 @@ export function outlook(h: PlannedHunt, n: number, base: number): HuntOutlook {
     castsCum += castsPerDay * shares[t];
   }
   const winner = 1 - Math.exp(-total);
-  const weights = ANGLERS.map((_, i) => (e[i] ? people[i] * e[i].casts * e[i].mult : 0));
+  const weights = ANGLERS.map((_, i) => (e[i] ? people[i] * e[i].casts * e[i].mult * e[i].land : 0));
   const wsum = weights.reduce((a, b) => a + b, 0);
   const castsBy = ANGLERS.map((_, i) => (e[i] ? people[i] * e[i].casts : 0));
   return {
     eligible: eligible(h, n),
     casts: castsInHunt(h, n),
     hits: total,
+    hooked: (weightedCasts(h, n, false) * base) / CHANCE_UNIT,
     winner,
     noWinner: 1 - winner,
     early: 1 - Math.exp(-lam.slice(0, RUSH_HOURS).reduce((a, b) => a + b, 0)),
@@ -224,7 +240,7 @@ export function playHunt(h: PlannedHunt, n: number, base: number, rng: Rng): Hun
   const e = entries(h);
   const people = crowd(n);
   const shares = hourShares(h.durationHours);
-  const perDay = ANGLERS.map((a, i) => (e[i] ? (people[i] * e[i].casts * chanceOf(oddsOf(h, base), a.rod, a.lure, e[i].water)) / CHANCE_UNIT : 0));
+  const perDay = ANGLERS.map((a, i) => (e[i] ? (people[i] * e[i].casts * e[i].land * chanceOf(oddsOf(h, base), a.rod, a.lure, e[i].water)) / CHANCE_UNIT : 0));
   for (let t = 0; t < shares.length; t++) {
     const hits = perDay.map((x) => poisson(x * shares[t], rng));
     const total = hits.reduce((a, b) => a + b, 0);

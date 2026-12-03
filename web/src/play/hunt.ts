@@ -8,12 +8,13 @@
  * send it. The order of the casts on the chain, not the order of these transactions, decides who wins.
  */
 import { BaseError, ContractFunctionRevertedError, ContractFunctionZeroDataError, erc20Abi, formatEther, parseAbi, parseEventLogs, toEventSelector, pad, type AbiEvent, type Address, type Hex, type TransactionReceipt } from 'viem';
-import { seasonHuntAbi } from '../abi';
+import { fishingGameAbi, seasonHuntAbi } from '../abi';
 import { publicClient } from '../clients';
 import { CHAIN_ID, deployment } from '../config';
 import { friendlyError, revertName } from '../errors';
 import { fluentSend } from '../fluent';
 import { SPECIES } from '../game/content';
+import { armedKey, attemptsKey, huntScope, staleHuntKeys } from '../game/huntStore';
 import { HUNT_STATUS, chanceOf, drandRound, drandTime, idsOf, levelOfXp, logRanges, type DrandNet, type HuntAttempt, type HuntSeason, type HuntStatus } from '../game/hunt';
 import { currentWeek, finalAt, groupWeeks, statusAt, type WeekEntry, type WeekView } from '../game/week';
 import { weeks as weekRegistry } from '../generated/weeks';
@@ -26,6 +27,8 @@ import { toast } from '../ui/toast';
 const zero = '0x0000000000000000000000000000000000000000' as Address;
 export const HUNT_DEPLOYED = !!deployment?.seasonHunt;
 const hunt = { address: deployment?.seasonHunt ?? zero, abi: seasonHuntAbi } as const;
+/** The hunt this page talks to, for everything that is kept per hunt (game/huntStore.ts). */
+export const HUNT_SCOPE = huntScope(CHAIN_ID, hunt.address);
 export type { HuntAttempt, HuntSeason };
 
 /**
@@ -104,6 +107,11 @@ export const hunts = {
    * until it was read.
    */
   landingRule: null as boolean | null,
+  /**
+   * Whether the game takes seasonal casts from this hunt: it listens to one hunt at a time, the one its owner
+   * attached. False: every seasonal cast would be refused, so none is offered. Null until it was read.
+   */
+  attached: null as boolean | null,
   /** The player wants their casts to count for the season. */
   armed: false,
   pending: [] as PendingAttempt[],
@@ -128,11 +136,20 @@ function changed(): void {
 
 // ------------------------------------------------------------------ what is kept in the browser
 
-const ARMED_KEY = 'onchain-fishing:hunt-armed';
-const pendingKey = (): string => `onchain-fishing:hunt-attempts:${hunt.address.toLowerCase()}`;
+// Per chain and per hunt contract: a hunt that replaces another starts with nothing remembered.
+const ARMED_KEY = armedKey(HUNT_SCOPE);
+const pendingKey = (): string => attemptsKey(HUNT_SCOPE);
+
+/** Removes what an earlier build kept under names that did not say which hunt they were about. */
+function forgetStale(): void {
+  const keys: string[] = [];
+  for (let i = 0; i < localStorage.length; i++) keys.push(localStorage.key(i) ?? '');
+  for (const k of staleHuntKeys(keys)) localStorage.removeItem(k);
+}
 
 function recall(): void {
   try {
+    forgetStale();
     hunts.armed = localStorage.getItem(ARMED_KEY) === '1';
     const raw: unknown = JSON.parse(localStorage.getItem(pendingKey()) ?? '[]');
     if (!Array.isArray(raw)) return;
@@ -233,6 +250,52 @@ async function readTickets(me: Address, ids: number[]): Promise<Map<number, { we
   }
 }
 
+const FREE = { wei: 0n, held: false };
+/** One row of the contract's `list`, as viem hands it over. */
+type SeasonRow = Awaited<ReturnType<typeof readList>>[0][number];
+const readList = (address: Address, me: Address, limit: number) => publicClient.readContract({ address, abi: seasonHuntAbi, functionName: 'list', args: [me, 0n, BigInt(limit)] });
+
+/** A season as the page holds it, from the contract's own view of it. */
+function seasonOf(v: SeasonRow, ticket: { wei: bigint; held: boolean }): HuntSeason {
+  const s = v.season;
+  const r = s.rules;
+  const funded = s.sponsor !== zero;
+  return {
+    id: Number(v.id),
+    name: r.name,
+    description: r.description,
+    start: r.start,
+    end: r.end,
+    speciesId: r.speciesId,
+    waters: idsOf(r.waters),
+    rods: idsOf(r.rods),
+    minLevel: r.minLevel,
+    dailyAttempts: r.dailyAttempts,
+    settleWindow: r.settleWindow,
+    odds: { baseChance: r.baseChance, maxBonus: r.maxBonus, rodBonus: [...r.rodBonus], lureBonus: [...r.lureBonus], waterBonus: [...r.waterBonus] },
+    prize: Number(formatEther(r.prize)),
+    sponsor: funded ? s.sponsor : null,
+    status: HUNT_STATUS[v.status] ?? 'cancelled',
+    finalAt: Number(v.finalAt),
+    attempts: Number(s.attempts),
+    winner: s.hooked ? { player: v.winner.player, seq: Number(s.winnerSeq), blockNumber: BigInt(v.winner.blockNumber), time: v.winner.time, rod: v.winner.rod, lure: lureOf(v.winner.lure), water: v.winner.water } : null,
+    paid: s.paid,
+    returned: s.returned,
+    trophyId: s.trophyId,
+    attemptsLeft: Number(v.attemptsLeft),
+    ticket: Number(formatEther(ticket.wei)),
+    ticketWei: ticket.wei,
+    hasTicket: ticket.held,
+  };
+}
+
+/** Whether the game listens to `address`: the one hunt its owner attached (FishingGame.seasonHunt). */
+async function isAttached(address: Address): Promise<boolean> {
+  if (!deployment) return false;
+  const at = await publicClient.readContract({ address: deployment.game, abi: fishingGameAbi, functionName: 'seasonHunt' });
+  return at.toLowerCase() === address.toLowerCase();
+}
+
 export async function loadHunts(): Promise<void> {
   if (!HUNT_DEPLOYED) return;
   const me = state.wallet?.address ?? zero;
@@ -242,7 +305,8 @@ export async function loadHunts(): Promise<void> {
     return changed();
   }
   try {
-    const [[views, total, time]] = await Promise.all([publicClient.readContract({ ...hunt, functionName: 'list', args: [me, 0n, BigInt(shown)] }), readBeacon()]);
+    const [[views, total, time], attached] = await Promise.all([readList(hunt.address, me, shown), isAttached(hunt.address), readBeacon()]);
+    hunts.attached = attached;
     const tickets = await readTickets(
       me,
       views.map((v) => Number(v.id)),
@@ -251,38 +315,8 @@ export async function loadHunts(): Promise<void> {
     hunts.skew = Number(time) - Date.now() / 1000;
     hunts.total = Number(total);
     hunts.list = views.map((v) => {
-      const s = v.season;
-      const r = s.rules;
-      const funded = s.sponsor !== zero;
       const was = before.get(Number(v.id));
-      const ticket = tickets?.get(Number(v.id)) ?? (tickets || !was ? { wei: 0n, held: false } : { wei: was.ticketWei, held: was.hasTicket });
-      return {
-        id: Number(v.id),
-        name: r.name,
-        description: r.description,
-        start: r.start,
-        end: r.end,
-        speciesId: r.speciesId,
-        waters: idsOf(r.waters),
-        rods: idsOf(r.rods),
-        minLevel: r.minLevel,
-        dailyAttempts: r.dailyAttempts,
-        settleWindow: r.settleWindow,
-        odds: { baseChance: r.baseChance, maxBonus: r.maxBonus, rodBonus: [...r.rodBonus], lureBonus: [...r.lureBonus], waterBonus: [...r.waterBonus] },
-        prize: Number(formatEther(r.prize)),
-        sponsor: funded ? s.sponsor : null,
-        status: HUNT_STATUS[v.status] ?? 'cancelled',
-        finalAt: Number(v.finalAt),
-        attempts: Number(s.attempts),
-        winner: s.hooked ? { player: v.winner.player, seq: Number(s.winnerSeq), blockNumber: BigInt(v.winner.blockNumber), time: v.winner.time, rod: v.winner.rod, lure: lureOf(v.winner.lure), water: v.winner.water } : null,
-        paid: s.paid,
-        returned: s.returned,
-        trophyId: s.trophyId,
-        attemptsLeft: Number(v.attemptsLeft),
-        ticket: Number(formatEther(ticket.wei)),
-        ticketWei: ticket.wei,
-        hasTicket: ticket.held,
-      };
+      return seasonOf(v, tickets?.get(Number(v.id)) ?? (tickets || !was ? FREE : { wei: was.ticketWei, held: was.hasTicket }));
     });
     hunts.loaded = true;
     hunts.failed = false;
@@ -305,8 +339,8 @@ export function showMoreHunts(): Promise<void> {
  */
 export const trophyIds = (): Set<string> => new Set(hunts.list.filter((s) => s.trophyId > 0n).map((s) => s.trophyId.toString()));
 
-/** The season that takes casts right now, if any. */
-export const activeHunt = (): HuntSeason | null => hunts.list.find((s) => statusNow(s) === 'active') ?? null;
+/** The season that takes casts right now, if any. None while the game does not listen to this hunt. */
+export const activeHunt = (): HuntSeason | null => (hunts.attached === false ? null : (hunts.list.find((s) => statusNow(s) === 'active') ?? null));
 
 // ------------------------------------------------------------------ the player's tackle in a season
 
@@ -366,7 +400,7 @@ export function huntCastFor(save: Save): HuntSeason | null {
 
 // ------------------------------------------------------------------ writes
 
-async function write(label: string, functionName: 'cast' | 'settle' | 'claim' | 'mintTrophy' | 'reclaim', args: readonly unknown[]): Promise<TransactionReceipt | undefined> {
+async function write(label: string, functionName: 'cast' | 'settle' | 'claim' | 'mintTrophy' | 'reclaim', args: readonly unknown[], address: Address = hunt.address): Promise<TransactionReceipt | undefined> {
   const w = state.wallet;
   if (!w) {
     toast('Connect with Fluent to play', 'info');
@@ -377,7 +411,7 @@ async function write(label: string, functionName: 'cast' | 'settle' | 'claim' | 
     return undefined;
   }
   try {
-    return await sendTx(w, label, { ...hunt, functionName, args } as never, { quiet: true });
+    return await sendTx(w, label, { address, abi: seasonHuntAbi, functionName, args } as never, { quiet: true });
   } catch (e) {
     if (!(e instanceof TxError)) throw e;
     toast(`${label}: ${e.message}`, 'err');
@@ -455,7 +489,7 @@ async function act(busy: string, f: () => Promise<TransactionReceipt | undefined
     return !!(await f());
   } finally {
     hunts.busy = null;
-    await loadHunts();
+    await Promise.all([loadHunts(), busy.startsWith('earlier-') ? loadEarlier() : undefined]);
   }
 }
 
@@ -470,6 +504,54 @@ export const huntOps = {
   ticket: (s: HuntSeason) => act('ticket', () => buyTicket(s)),
   /** Sends the proof of a hit again, after a refused or failed first try. */
   record: (p: PendingAttempt) => act('record', () => recordHit(p).then(() => undefined)),
+};
+
+// ------------------------------------------------------------------ the hunts before this one
+
+/**
+ * A hunt contract that was replaced (`seasonHuntLegacy` of the deployment). The game no longer takes casts from
+ * it, so nothing can be fished there; what it holds stays where it is, by its own rules: a prize that was won is
+ * the winner's to claim, and a prize nobody won goes back to its sponsor once the season's own time is over. The
+ * page shows it read-only, apart from those two.
+ */
+export interface EarlierHunt {
+  address: Address;
+  /** Newest first, as the contract lists them. */
+  seasons: HuntSeason[];
+  loaded: boolean;
+  failed: boolean;
+}
+
+export const earlier: EarlierHunt[] = (deployment?.seasonHuntLegacy ?? []).map((address) => ({ address, seasons: [], loaded: false, failed: false }));
+
+let earlierRead: Promise<void> | null = null;
+/** Reads the seasons of the earlier hunts. They can only change by a claim or a refund, so this is asked rarely. */
+export function loadEarlier(): Promise<void> {
+  if (DEMO || earlier.length === 0) return Promise.resolve();
+  earlierRead ??= (async () => {
+    const me = state.wallet?.address ?? zero;
+    for (const e of earlier) {
+      try {
+        const [views] = await readList(e.address, me, 40);
+        e.seasons = views.map((v) => seasonOf(v, FREE));
+        e.loaded = true;
+        e.failed = false;
+      } catch (err) {
+        console.warn('[hunt] could not read an earlier hunt', e.address, err);
+        e.failed = true;
+      }
+    }
+    changed();
+  })().finally(() => {
+    earlierRead = null;
+  });
+  return earlierRead;
+}
+
+/** What is still to be done at an earlier hunt: taking a prize that was won there, or one that nobody won. */
+export const earlierOps = {
+  claim: (e: EarlierHunt, s: HuntSeason) => act('earlier-claim', () => write('Claim the prize', 'claim', [BigInt(s.id)], e.address)),
+  reclaim: (e: EarlierHunt, s: HuntSeason) => act('earlier-reclaim', () => write('Take the prize back', 'reclaim', [BigInt(s.id)], e.address)),
 };
 
 // ------------------------------------------------------------------ what became of a cast
@@ -715,6 +797,7 @@ export function syncHunt(): void {
   if (started === me) return;
   started = me;
   if (!hunts.loaded && hunts.pending.length === 0) recall();
+  void loadEarlier();
   void loadHunts().then(() => {
     if (!me) return;
     for (const p of hunts.pending) if (p.player.toLowerCase() === me) void watch(p);

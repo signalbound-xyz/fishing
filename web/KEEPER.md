@@ -39,8 +39,8 @@ read once per drand round, not once per attempt. A hit found that way is put to 
 before anything is sent; a disagreement is reported in the pass's notes and never acted on. Hits are recorded
 lowest attempt first, and an attempt later than the recorded catch is skipped: it could not win.
 
-**A hunt with the landing rule** (it answers `VERSION`; in the source, not on the chain: `SEASON_HUNT.md`, "The
-reel fight and the hunt"). There a hit counts only when the fish of its cast was landed, so before sending
+**A hunt with the landing rule** (it answers `VERSION`; the hunt of Fluent Testnet since 3 December 2026:
+`SEASON_HUNT.md`, "The reel fight and the hunt"). There a hit counts only when the fish of its cast was landed, so before sending
 anything the pass asks the hunt's `landingOf` for every hit: a landed one is recorded as above; one whose fish
 is still on the line waits for a later pass (`fighting` in the report); one whose fish was lost is dropped and
 not looked at again (`slipped`). The keeper never lands a fish for anybody: it has no recording and computes
@@ -75,6 +75,34 @@ Until then `reelFor` is refused (`FishOn`); after that anyone closes the cast an
   the keeper does not need to know which is which, the game says.
 - The keeper holds no recording and computes none. A keeper that worked out landing recordings for the players
   would be the bot the rule is honest about not stopping; this one does not do it.
+
+**One hunt per pass, and a hunt that was replaced.** A pass looks at one hunt: `KEEPER_HUNT`, or `seasonHunt` of
+the deployments file, which is the hunt the game listens to. When a hunt is replaced, the attempts already made on
+the old one keep their settle windows, and `settle` there does not need the game. To keep recording them, run
+passes for the old hunt as well until the last window has closed, with its address from `seasonHuntLegacy`:
+
+```bash
+KEEPER_HUNT=<old hunt> pnpm keeper --dry-run     # look first
+KEEPER_HUNT=<old hunt> pnpm keeper               # with KEEPER_KEY set: record what hit
+```
+
+The reports of the two hunts are separate; the casts and the still water are the game's and are the same in
+both. On Fluent Testnet nothing was left to record when the first hunt was replaced on 3 December 2026: its dry
+run that day saw one attempt still inside its window, and it had not hooked the target.
+
+## Status on Fluent Testnet
+
+Checked on 3 December 2026, after the move to the version 2 hunt.
+
+- **Not running.** `https://fluent-fishing.vercel.app/api/keeper` answers 503: `CRON_SECRET` is not set on the
+  deployment, so there is no schedule and no key. Until it is switched on, a hit is recorded by its player's own
+  page (open, or opened again inside the six hours of the settle window) or by anybody who sends `settle`.
+- **Dry runs pass** against the live network from a developer's machine, without a key: the version 2 hunt
+  (`pnpm keeper --dry-run`: no seasons yet, nothing to do) and the first hunt (`KEEPER_HUNT=0xb09eA27c…`: one
+  season, one attempt in its window, no hit). The clock lag was within a second.
+- **To switch it on**, the operator does the four steps of "Switching it on" below: a new gas-only key, the two
+  secrets in the host's environment, the 401/200 check by hand, a schedule. Nothing in the repository or in a
+  build sets any of them.
 
 ## The endpoint
 

@@ -1,7 +1,7 @@
 # Season Hunt
 
-One target fish, one BLEND prize, and the first angler to hook the fish takes all of it. Rods, lures and waters
-change the chance; nothing guarantees it. Seasons are run as **weekly seasons**: three hunts one after another,
+One target fish, one BLEND prize, and the first angler to hook the fish, on a cast that also ends with a landed
+fish, takes all of it. Rods, lures and waters change the chance; nothing guarantees it. Seasons are run as **weekly seasons**: three hunts one after another,
 each with its own fish, rules and prize (see [Weekly seasons](#weekly-seasons)). Season Hunt is the game's
 competition; the tournaments of `Tournaments.sol` are kept as they are on the chain and are no longer in the
 navigation (see [Legacy tournaments](#legacy-tournaments)).
@@ -10,10 +10,14 @@ This file is the design, the security assessment, the deployment instructions an
 before a public launch. The balance numbers are in [web/SEASON_HUNT_BALANCE.md](web/SEASON_HUNT_BALANCE.md); the
 upgrade-safety report is the "season hunt" section of [contracts/UPGRADES.md](contracts/UPGRADES.md).
 
-**Status: live on Fluent Testnet since 24 November 2026, with a prize of test tokens only.** The game runs
-release 003 (the hook), `SeasonHunt` is at `0xb09eA27cA0B980f4A1031FD19084F8EdA4dbe5E0` on the drand beacon
-`0x444fb6D173EF8FcEE21BD6D73FF7844C3D66E91a`, and the first season, "The Stray Taimen", runs from 24 November
-15:26 UTC to 1 December with 1,000 Mock BLEND in escrow. It is not ready for a prize of value: see
+**Status: version 2 is the hunt on Fluent Testnet since 3 December 2026, with prizes of test tokens only.** The
+game (release 006, with the reel judge attached) listens to `SeasonHunt`
+`0xDd9D5b9ef9C5Aef3b06e8E8Ffc1E9f5C0C06D050` (`VERSION` 2) on the drand beacon
+`0x89FC0F3216f0a5fC1f8C2862C402fa45f816aA8b`: **hooking the target is not enough, the seasonal cast must also end
+with a successfully landed fish.** The first hunt, `0xb09eA27cA0B980f4A1031FD19084F8EdA4dbe5E0` (live since 24
+November 2026, the draw alone decided), is retired: it takes no more casts, nobody won there, and its 1,000 Mock
+BLEND go back to their sponsor on that contract from 10 December 2026 00:00 UTC ("The move to version 2" under
+[The deployment on Fluent Testnet](#the-deployment-on-fluent-testnet)). It is not ready for a prize of value: see
 [Before a public launch](#before-a-public-launch).
 
 | Piece | Where |
@@ -126,7 +130,8 @@ hunt, else a result becoming final.
 Nothing here is run by the application, by a schedule or by a build: an organiser runs these commands, and every
 one that sends a transaction needs the owner's go-ahead. `<id>` is the file's name without `.json`.
 
-1. **Write the week file.** Copy `contracts/script/seasons/weeks/2026-w50.json`, set the `id`, the `start` (in the
+1. **Write the week file.** Copy `contracts/script/seasons/weeks/2026-w49.json` (written for a version 2 hunt
+   and a crowd of five; `2026-w50.json` is the older template the tests read), set the `id`, the `start` (in the
    future, at least ten minutes away when the first hunt is created) and the hunts. Take each hunt's `baseChance`
    from `cd web && pnpm sim:week` for the crowd expected (see the balance report); `pnpm test` checks the file's
    shape against the game's content (`validateWeek`).
@@ -253,8 +258,8 @@ today, on either release.
 
 > The winner is the lowest-numbered attempt that hooked the target and was recorded within its settle window.
 
-In the source, and not yet on the chain, a recorded hit also needs its cast's fish landed ("The reel fight and
-the hunt"). Everything below is the same with it: an attempt whose fish was not landed cannot be recorded, which
+On a version 2 hunt (the one on Fluent Testnet since 3 December 2026) a recorded hit also needs its cast's fish
+landed ("The reel fight and the hunt"). Everything below is the same with it: an attempt whose fish was not landed cannot be recorded, which
 to every other attempt is the same as a hit nobody recorded.
 
 - **Numbering.** `seq` is assigned inside `hunt.cast`, so it is the order in which the casts were executed on the
@@ -561,17 +566,31 @@ tackle 1 in 17), for a testnet where a whole week saw three seasonal casts. The 
   shows a chance of winning the season: that depends on everybody else and cannot be known.
 - History is read from the contract a page at a time (`list(player, offset, limit)`); nothing is duplicated off
   the chain.
+- What the browser keeps about a hunt is kept per chain and per hunt contract (`web/src/game/huntStore.ts`): the
+  switch at the pond, the attempts waiting for their round, and the wins already announced with a sound (these
+  per player too). A hunt that replaces another starts with nothing remembered; entries written by builds that
+  did not name the hunt are removed, and nothing else in the browser's storage is touched.
+- The hunts under `seasonHuntLegacy` are read once per account and shown in an "Earlier hunt" block beside the
+  archive: each season's fish, prize and ending, a Claim button for its winner and a take-back button for its
+  sponsor when the contract would accept them. Nothing there can be fished. When the game does not listen to
+  the hunt the client was built for (`game.seasonHunt()` is another address), the page says so and no seasonal
+  cast is offered at the pond.
 
 ## The reel fight and the hunt
 
 > A hooked fish is not a caught fish. A seasonal attempt can win only if the cast it was made with ended with its
 > fish on the pier.
 
-That is the rule of the hunt **in the source** (`SeasonHunt`, `VERSION = 2`). **It is not on the chain.** The hunt
-on Fluent Testnet, `0xb09eA27c…`, is the first version, where a hit is decided by its draw alone, and its seasons
-keep that rule to their end: a plain contract cannot be changed, and a season's rules are not changed under it.
-Getting the new rule onto a network is a game upgrade and a new hunt ("The migration" below), each with the
-owner's explicit go-ahead.
+That is the rule of the hunt (`SeasonHunt`, `VERSION = 2`), and **since 3 December 2026 it is the rule on Fluent
+Testnet**: the game listens to the version 2 hunt `0xDd9D5b9e…`. The first hunt, `0xb09eA27c…`, decided a hit by
+its draw alone and its seasons kept that rule to their end: a plain contract cannot be changed, and a season's
+rules are not changed under it. Getting the new rule onto a network was a game upgrade and a new hunt ("The
+migration" below), each with the owner's explicit go-ahead.
+
+Said to players, always in these words: **Hooking the target is not enough. Your seasonal cast must also end with
+a successfully landed fish.** The target's draw rides on an ordinary cast. The fish in the reel fight is the
+ordinary catch of that cast, whatever bit; the target is never on the line, there is no second fight for it, and
+its trophy is minted for the winner with the prize.
 
 ### What ties an attempt to a landed fish
 
@@ -629,11 +648,13 @@ every upgrade (`check-layout.sh`), and `test_the_hunt_reads_the_games_own_mark` 
 ### What it changes for players, and what it does not
 
 - **The chance shown is the chance to hook the target.** To win, the same cast also has to bite (65% to 95% by
-  tackle) and be reeled in, so fewer hits stand than before. Nothing in the season files was changed for it: the
-  base chance is the organiser's number. **Recommended, not done:** when the first season is created on the new
-  hunt, raise `baseChanceBillionths` by about the share of hits expected to fall away, so that a season is won
-  about as often as before. With a bite at 80% and seven fights in ten landed that is roughly 1.8 times;
-  `web/SEASON_HUNT_BALANCE.md` and `web/REEL_BALANCE.md` have the numbers to redo it with.
+  tackle) and be reeled in, so fewer hits stand than before. The base chance is the organiser's number, and the
+  simulations now fit it to **hits that can win** (hooked, and the fish of the cast landed) instead of hooks:
+  `pnpm sim:week` and `pnpm sim:hunt` take the share of casts that end with a landed fish from the cast model of
+  the main game with the reel judge on (about two casts in three for the model anglers), and the balance report
+  shows the chance to hook the target and the chance of a cast that can win side by side. A week file written
+  for a version 2 hunt carries base chances fitted that way (`2026-w49.json`: roughly 1.5 times what the same
+  crowd would have got under the first rule).
 - **The target has to be landed in time.** The fish is the player's for 600 blocks, and the hit has to be settled
   inside the season's settle window. With the block-hash beacon the attempt's randomness can be read for 256
   blocks only, so on the prototype the fish has to be on the pier and the hit settled within those.
@@ -649,34 +670,42 @@ every upgrade (`check-layout.sh`), and `test_the_hunt_reads_the_games_own_mark` 
 
 ### The migration
 
-Steps 1 and 3 were done on Fluent Testnet on 3 December 2026 with the owner's go-ahead; steps 2, 4 and 5 have
-not been. Each numbered step sends transactions and needs the owner's go-ahead.
+Done on Fluent Testnet on 3 December 2026, each step with the owner's go-ahead. The record of what was read and
+sent is "The move to version 2" under "The deployment on Fluent Testnet".
 
 1. **Upgrade the game to release 006** and ship this build's `GameLens` with it, by `contracts/UPGRADES.md`
    (still water, layout check, rehearsal on a fork). The upgrade alone changes nothing a player can see: the first
    hunt does not read the marks. *Done: block 44,291,516, lens `0x5822FD219D487965Cc37bb4e4b13615bb4703A54`.*
-2. **Let the first hunt finish.** Season 1 runs until 9 December 2026 on its own rule. Its winner claims there,
-   and the trophy is minted there. **`landFor` answers only the attached hunt**, so a prize won on the first hunt
-   must be claimed with its trophy (or `mintTrophy` called) before another hunt is attached; a prize nobody won
-   goes back to its sponsor with `reclaim`. It cannot be rolled over into another contract.
-3. **Deploy the new hunt** (and its beacon) with `script/SeasonHunt.s.sol`, `deploy()`. Nothing is attached yet.
-   *Done ahead of step 2: block 44,291,450, `SeasonHunt` `0xDd9D5b9ef9C5Aef3b06e8E8Ffc1E9f5C0C06D050` (`VERSION`
-   2, no season), `DrandBeacon` `0x89FC0F3216f0a5fC1f8C2862C402fa45f816aA8b`.* `deploy()` writes the new address
-   over `seasonHunt` in `deployments/<chainId>.json`, which the client and the keeper read; while the first hunt
-   runs that key was put back to the first hunt and the new one is kept as `seasonHuntNext`. **Before step 4, move
-   `seasonHuntNext` into `seasonHunt`** (`attach()` attaches the hunt named there), then `pnpm sync` and publish.
-4. **`attach()`**, between seasons. The script refuses when the game still runs a release without the marks
-   (it compares the implementation's code with the recorded releases below 006) or when the lens has no
-   `landed`, and warns when no judge is attached: on such a game a version 2 hunt could never be won.
-5. **Create and fund seasons on the new hunt**, with the base chance decided as above. The client and the keeper
-   read the hunt named in `deployments/<chainId>.json`; they find out which rule it has by asking for `VERSION`.
-
-Until then the honest statement of the rule on the chain is: *the ordinary fish of a seasonal cast can be lost in
-its fight; the season's fish cannot.* The page says "hook and land" only to a hunt that answers `VERSION`.
+2. **Deploy the new hunt** (and its beacon) with `script/SeasonHunt.s.sol`, `deploy()`. Nothing is attached yet.
+   *Done: block 44,291,450, `SeasonHunt` `0xDd9D5b9ef9C5Aef3b06e8E8Ffc1E9f5C0C06D050` (`VERSION` 2),
+   `DrandBeacon` `0x89FC0F3216f0a5fC1f8C2862C402fa45f816aA8b`.*
+3. **Settle what the first hunt owes.** `landFor` answers only the attached hunt, so a prize won on the hunt being
+   replaced must be claimed with its trophy (or `mintTrophy` called) before another hunt is attached: `attach()`
+   refuses while a season won there has no trophy. Everything else stays good on the old contract without the
+   game: a hit can still be settled inside its window, a prize claimed, and a prize nobody won taken back by its
+   sponsor with `reclaim` once `end + settleWindow` has passed. A started season cannot be cancelled and its
+   prize cannot be moved to another contract, by anybody; there is no shortcut and none was added. *On Fluent
+   Testnet there was nothing to settle: no attempt of either season hooked the target.*
+4. **Name the new hunt in `deployments/<chainId>.json`**: `seasonHunt` is the hunt the game is to listen to, and
+   every hunt before it is kept under `seasonHuntLegacy` (an array, oldest first). The client, the keeper and
+   `attach()` all read `seasonHunt`; the client shows the legacy ones read-only.
+5. **`attach()`.** The script refuses when the game still runs a release without the marks (it compares the
+   implementation's code with the recorded releases below 006), when the lens has no `landed`, or when the hunt
+   being replaced has a winner without the trophy; it warns when no judge is attached (on such a game a version 2
+   hunt takes no cast) and names every season of the replaced hunt that is not over. From this transaction on the
+   old hunt takes no cast: `castFor` answers the attached hunt alone. *Done: block 44,340,028,
+   transaction 
+   `0xe3181c64871d30df2bdf5b77c58c4bd42e95463074fe03b47e801d9c6c747e70`.*
+6. **Publish the client** built from the new deployments file right after, so that nobody is offered a seasonal
+   cast on the old hunt (it would be refused, nothing is lost by it).
+7. **Create and fund seasons on the new hunt**, with base chances fitted to hits that can win ("Weekly seasons").
 
 ## Before a public launch
 
 A hunt with a prize of real value needs all of these; none is done, and two (the keeper and the ticket) are built.
+The landing rule of version 2 is not one of them and does not stand in for any: a recording that lands a fish
+can be computed by a script, so **the rule does not tell a person from a bot** and costs honest players more
+than it costs a farm.
 
 1. **Sybil resistance.** Free entry with free tackle cannot carry a real prize. A ticket in PEARL is built (not
    deployed) and prices a pack of wallets without stopping a patient one ("What a ticket does about it, and what
@@ -708,15 +737,18 @@ details.
 | The game does not buy a trophy | `FishingGame` (`isTrophy`, `TrophyNotForSale`), `GameLens.isTrophy` | **done**: release 005, 25 November 2026 | — |
 | Four views moved from the game to the lens | `FishingGame`, `GameLens` | **done**: release 005 | — |
 | The reel fight in ordinary fishing: a lost fight loses the fish (412 bytes left free in the game) | `FishingGame` (`reel(bytes)`, `setReelJudge`), `ReelJudge` | **done**: a `ReelJudge` attached on 26 November 2026, replaced on 30 November 2026 by a gentler one for rough water, `0xb707de13…` | — (`detach()` takes it off again: `contracts/UPGRADES.md`, "The reel fight", step 5) |
-| A hit counts only when its cast's fish was landed | `FishingGame` (`landedCasts`, 75 bytes, 337 left), `GameLens.landed`, `SeasonHunt` version 2 (`NotLanded`, `NoReelJudge`, `landingOf`), the keeper and the client | a hit is decided by its draw alone; season 1 keeps that rule | game release 006 with its lens, then a new hunt attached between seasons ("The migration") |
-| Season tickets | `SeasonHunt` (`createTicketed`, `buyTicket`, `tickets`) | the first hunt, `0xb09eA27c…`, has none | deploy a new hunt and beacon (`deploy()`), then `attach()` it in place of the old one |
+| A hit counts only when its cast's fish was landed | `FishingGame` (`landedCasts`, 75 bytes, 337 left), `GameLens.landed`, `SeasonHunt` version 2 (`NotLanded`, `NoReelJudge`, `landingOf`), the keeper and the client | **done**: release 006 and the version 2 hunt `0xDd9D5b9e…`, attached on 3 December 2026 | — |
+| Season tickets | `SeasonHunt` (`createTicketed`, `buyTicket`, `tickets`) | **available** on the version 2 hunt; no season with a ticket has been created, and the first version 2 week is free | a week file with a `ticketPearl` line |
 | Six hours to record a hit | the season files | season 0 was created with one hour and keeps it | nothing: it applies to seasons created from now on, on either hunt |
 | The keeper's clock check, the client's ticket and trophy handling, the longer search for one's own casts | `web/` | the keeper is not running | ship the client; switch the keeper on ([web/KEEPER.md](web/KEEPER.md)) |
 
 Replacing the hunt: the old one keeps its seasons, and a prize already won there stays claimable there. The game
-listens to one hunt at a time, and the client shows the one named in `deployments/<chainId>.json`, so the page
-shows the seasons of the new hunt only. Replace it between weeks, with no season running or closing on the old
-one. A week file with a `ticketPearl` line is refused by the script on a hunt without tickets, before anything is
+listens to one hunt at a time, and the client shows the one named as `seasonHunt` in `deployments/<chainId>.json`,
+so the page's seasons are those of the new hunt only; the hunts listed under `seasonHuntLegacy` are shown in a
+read-only "Earlier hunt" block beside the archive, with a Claim button for a winner and a take-back button for a
+sponsor where one applies. Best replaced between weeks, with no season running or closing on the old one. A
+season that is still running there when the hunt is replaced simply takes no more casts: its attempts made so
+far keep their settle windows, and its prize, if nobody won, waits on the old contract for its own end. A week file with a `ticketPearl` line is refused by the script on a hunt without tickets, before anything is
 sent; a week file without one runs on either.
 
 ## Tests
@@ -817,3 +849,58 @@ Run on 24 November 2026, before the deployment; none of them sent anything to a 
   to 9 December 18:00 UTC, base chance 1 in 50, everything else as season 0;
 - the prize of season 0 moved into it with `rollOver(0, 1)` (block 44,242,776): no BLEND was minted or left the
   contract, and the sponsor is the owner's address as before.
+
+**The move to version 2, 3 December 2026**, at the owner's request (retire the first hunt early, keep every
+legitimate reward, reset the competition and not the game). One transaction was sent.
+
+What the first hunt held when it was replaced, read from the chain at block 44,339,998:
+
+- two seasons, 1,000 Mock BLEND in escrow, equal to the contract's BLEND balance;
+- season 0: expired on 1 December, 3 attempts (all by `0x92b7…b8C7`), no hit, its prize rolled into season 1;
+- season 1, "The Stray Taimen": active until 9 December 18:00 UTC, 2 attempts, both by `0x92b7…b8C7` (blocks
+  44,317,009 and 44,335,628; drand rounds 22,928,897 and 22,935,103). The contract's own `outcome`, asked with
+  the real drand signatures of those rounds, answered **false for both**: no hit to record, no winner, no claim
+  outstanding, no trophy owed. The second attempt was still inside its settle window (to 4 December 01:32 UTC),
+  which changes nothing for an attempt that missed. The keeper's dry run against the hunt agreed (one attempt in
+  its window, no hit);
+- nothing to cancel or refund early: a started season cannot be cancelled, and `reclaim` is open to the sponsor
+  (the owner's address) only after `end + settleWindow`, **10 December 2026 00:00 UTC**. Until then the 1,000
+  Mock BLEND stay in the first hunt's escrow. No shortcut exists in the contract and none was built.
+
+What was checked before the transaction, without sending anything:
+
+- the version 2 hunt `0xDd9D5b9ef9C5Aef3b06e8E8Ffc1E9f5C0C06D050`: `VERSION` 2, the live game, fish contract and
+  BLEND, owned by the game's owner, no season, nothing in escrow; its drand beacon verifies a round drand really
+  made (`test_seasonHuntOnTheForkAfterTheUpgrade`, on a fork);
+- the game runs release 006 (`release.sh verify --source`), the lens answers `landed` (true for a cast landed
+  after the upgrade, false before it), and the reel judge `0xb707de13…` is attached;
+- `./preflight.sh fluent_testnet`: layout, OpenZeppelin validation, sizes, 365 tests, every release rebuilt from
+  its commit, and the fork rehearsal, which now replaces the hunt with `rehearseAttach` as the owner and then
+  plays the version 2 rule against the live contracts: the old hunt kept every season and every BLEND and
+  refused a cast; a hit whose fish was let go could not be recorded, nor with a fish landed on a later cast; of
+  two landed hits the later was recorded first and the earlier took the catch; the winner claimed the prize and
+  the trophy; the 7 players the chain can name were compared before and after.
+
+What was sent:
+
+- `attach()` of `script/SeasonHunt.s.sol`, by the owner: `setSeasonHunt(0xDd9D5b9e…)`, block 44,340,028,
+  transaction `0xe3181c64871d30df2bdf5b77c58c4bd42e95463074fe03b47e801d9c6c747e70`.
+
+What was read afterwards:
+
+- `game.seasonHunt()` is `0xDd9D5b9ef9C5Aef3b06e8E8Ffc1E9f5C0C06D050`; a seasonal cast on the first hunt is
+  refused (`OwnableUnauthorizedAccount`, the first hunt's address);
+- for the six wallets that played in the last three weeks and the owner: `playerOf`, `castOf`, PEARL, BLEND and
+  fish balances identical at blocks 44,339,998 and 44,340,040; so are the game's cast counter, the PEARL supply,
+  the fish counter and the proxy's implementation; both seasons of the first hunt read word for word the same,
+  and its escrow and balance are 1,000 Mock BLEND as before. The game was not upgraded, redeployed or paused,
+  and no token or fish contract was touched.
+
+`deployments/20994.json` names the version 2 hunt as `seasonHunt` and keeps the first one under
+`seasonHuntLegacy`. In the client, what the browser remembers of a hunt (the switch at the pond, the attempts
+waiting for their round, the wins already announced with a sound) is kept per chain and per hunt contract, so
+season 0 of the first hunt is never taken for season 0 of the second; the unscoped entries of earlier builds are
+removed and nothing else in the browser's storage is touched.
+
+Still to do on the first hunt, by its sponsor, any time from 10 December 2026 00:00 UTC: `reclaim(1)` (the page's
+"Earlier hunt" block offers it to the sponsor's wallet), which returns the 1,000 Mock BLEND.

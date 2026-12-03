@@ -15,7 +15,8 @@ var deployments = { "20994": {
 	"tournaments": "0xf30af836B8054975FFF54D96db5eD4382640E951",
 	"bottles": "0xe90E6D38A5531A7ce63eFea06E86229B977b781C",
 	"dailyRewards": "0xDDDb1066366525A560277e895B8A254c83cCCB35",
-	"seasonHunt": "0xb09eA27cA0B980f4A1031FD19084F8EdA4dbe5E0",
+	"seasonHunt": "0xDd9D5b9ef9C5Aef3b06e8E8Ffc1E9f5C0C06D050",
+	"seasonHuntLegacy": ["0xb09eA27cA0B980f4A1031FD19084F8EdA4dbe5E0"],
 	"trophyRooms": "0x51CB01B74741819EabD79B55FCD158b9DB3fc5Eb"
 } };
 // src/game/hunt.ts
@@ -26,7 +27,8 @@ var deployments = { "20994": {
 *
 * A season names one target fish and a prize. A seasonal cast is an ordinary cast made through the hunt; on top of
 * the ordinary catch it is one attempt at the target, with a chance that depends on the rod, the lure and the water.
-* The first attempt, in the order the casts entered the chain, that hooks the target wins the whole prize.
+* The first attempt, in the order the casts entered the chain, that hooks the target wins the whole prize; on a
+* version 2 hunt (it answers `VERSION`) only when the fish of that same cast was landed as well.
 */
 /** Chances are whole numbers of billionths, as in the contract. */
 var CHANCE_UNIT = 1e9;

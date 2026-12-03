@@ -10,7 +10,7 @@ import { LURES, RODS } from '../src/tackle/catalog';
 import { LOCATIONS, PEARL_PER_BLEND, SPECIES, TUNING, XP_BY_RARITY } from '../src/game/content';
 import { speciesOdds } from '../src/game/generate';
 import { CHANCE_UNIT, MAX_CHANCE, atLeastOnce, chanceOf, type HuntOdds } from '../src/game/hunt';
-import { WORLD_NOW, castModel } from './lab';
+import { WORLD_NOW, castModel, type PlayerName } from './lab';
 
 export const SEASON_DAYS = 7;
 export const DAILY_ATTEMPTS = 20;
@@ -94,6 +94,52 @@ export function weightedAttempts(c: Config, n: number, days = SEASON_DAYS): numb
  */
 export function calibrate(c: Config, n: number, expected = 3, days = SEASON_DAYS): number {
   const base = Math.round((expected / weightedAttempts(c, n, days)) * CHANCE_UNIT);
+  const most = Math.floor((MAX_CHANCE * 100) / (100 + c.odds.maxBonus));
+  return Math.max(1, Math.min(base, most));
+}
+
+// ------------------------------------------------------------------ the landing rule (SeasonHunt version 2)
+
+/**
+ * ASSUMPTION: how well each kind of angler fights a fish: one of the three model players of the reel simulation
+ * (sim/lab.ts, REEL_BALANCE.md), by how long they have played.
+ */
+export const SKILL: PlayerName[] = ['beginner', 'average', 'average', 'experienced'];
+
+/** What becomes of a seasonal cast of one kind of angler at one water, before the target's draw is looked at. */
+export interface Landing {
+  /** The chance that anything bites: 65% to 95%, by tackle. */
+  bite: number;
+  /** Of the fish that bite, the share reeled in under the judge. */
+  fight: number;
+  /** The two together: the share of casts that end with a fish on the pier. */
+  landed: number;
+}
+
+/**
+ * On a version 2 hunt a hooked target counts only when the fish of the same cast was landed (SEASON_HUNT.md, "The
+ * reel fight and the hunt"). The target's draw and the ordinary catch are independent, so of the casts that hook
+ * the target this is the share that can win: something has to bite, and the reel fight the judge replays has to
+ * be won. The fight is the reel simulation's, with its model players; a script lands every fish that bites.
+ */
+export function landingOf(kind: number, water = ANGLERS[kind].water): Landing {
+  const a = ANGLERS[kind];
+  const m = castModel('strict', SKILL[kind], 'current', WORLD_NOW, water, { rod: RODS[a.rod], lure: a.lure === null ? null : LURES[a.lure] });
+  return { bite: m.bite, fight: m.bite > 0 ? m.landed / m.bite : 0, landed: m.landed };
+}
+
+/** `weightedAttempts`, each attempt also counted by the share of its casts that land a fish: hits that can win. */
+export function weightedLanded(c: Config, n: number, days = SEASON_DAYS): number {
+  const mult = multipliers(c);
+  return crowd(n).reduce((sum, people, i) => sum + people * castsPerDay(ANGLERS[i], days) * days * mult[i] * landingOf(i).landed, 0);
+}
+
+/**
+ * `calibrate` for a version 2 hunt: the base chance at which a crowd of `n` makes `expected` hits that can win
+ * (hooked, and the fish of the cast landed) over the season.
+ */
+export function calibrateLanded(c: Config, n: number, expected = 3, days = SEASON_DAYS): number {
+  const base = Math.round((expected / weightedLanded(c, n, days)) * CHANCE_UNIT);
   const most = Math.floor((MAX_CHANCE * 100) / (100 + c.odds.maxBonus));
   return Math.max(1, Math.min(base, most));
 }

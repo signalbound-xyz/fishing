@@ -20,7 +20,9 @@ import {DrandBeacon} from "../src/DrandBeacon.sol";
 ///              BEACON is `drand` (the default: randomness the block producer cannot choose) or `blockhash`
 ///              (the prototype; such a hunt holds a prize on Fluent Testnet and a local chain only).
 ///                BEACON=drand forge script script/SeasonHunt.s.sol --sig "deploy()" --rpc-url <rpc> --broadcast --private-key <owner>
-///           2. attach: the game starts taking seasonal casts from the hunt.
+///           2. attach: the game starts taking seasonal casts from the hunt. Where it listens to another hunt
+///              already, that one is replaced: it takes no more casts, and what it holds stays claimable on it.
+///              Refused while a season won there has no trophy yet (the game mints only for the attached hunt).
 ///                forge script script/SeasonHunt.s.sol --sig "attach()" --rpc-url <rpc> --broadcast --private-key <owner>
 ///           3. create: announces the season written in SEASON (a file of script/seasons), starting at START
 ///              (unix time, at least ten minutes away). Its rules cannot be changed afterwards.
@@ -197,6 +199,16 @@ contract SeasonHuntScript is Script {
         vm.stopPrank();
     }
 
+    /// @notice Attaching the hunt named in the deployments file as `as_` would send it, without broadcasting:
+    ///         the fork rehearsal of replacing one hunt by another (test/UpgradeFork.t.sol).
+    function rehearseAttach(address as_) external returns (SeasonHunt hunt) {
+        FishingGame game = _game();
+        hunt = _hunt();
+        vm.startPrank(as_);
+        _attach(game, hunt);
+        vm.stopPrank();
+    }
+
     // ------------------------------------------------------------------ the steps
 
     function _deploy(FishingGame game, string memory kind, address owner) internal returns (SeasonHunt hunt) {
@@ -246,9 +258,36 @@ contract SeasonHuntScript is Script {
         }
     }
 
+    /// @dev What the hunt the game listens to now would be left with when another takes its place. The game
+    ///      mints a trophy only for the hunt that is attached, so a season won there whose trophy is not minted
+    ///      yet would lose it: that is refused (`claim` or `mintTrophy` there first). Everything else stays good
+    ///      without the game: a hit can be settled, a prize claimed and an unwon prize reclaimed on the old hunt
+    ///      itself. Seasons that still take casts or late hits are named, so that nobody replaces a hunt without
+    ///      having looked at their attempts (`status()`, and the keeper's dry run with KEEPER_HUNT set to it).
+    function _requireNothingStranded(FishingGame game, SeasonHunt next) internal view {
+        SeasonHunt was = SeasonHunt(game.seasonHunt());
+        if (address(was) == address(0) || address(was) == address(next)) return;
+        uint256 n = was.count();
+        for (uint256 id; id < n; id++) {
+            SeasonHunt.Season memory s = was.season(id);
+            require(
+                !(s.hooked && s.trophyId == 0),
+                string.concat("season ", vm.toString(id), " of the attached hunt has a winner without the trophy: claim or mintTrophy there first")
+            );
+            SeasonHunt.Status st = was.status(id);
+            if (st == SeasonHunt.Status.Active || st == SeasonHunt.Status.Closing) {
+                console2.log("the hunt being replaced has a season that is not over:", id, s.rules.name);
+                console2.log("  attempts", s.attempts, "- it takes no more casts from here on; its prize, wei", s.rules.prize);
+                console2.log("  goes back to its sponsor on that hunt after", uint256(s.rules.end) + s.rules.settleWindow);
+            }
+        }
+        console2.log("replacing the attached hunt", address(was), "with", address(next));
+    }
+
     function _attach(FishingGame game, SeasonHunt hunt) internal {
         _requireHook(game);
         _requireLandingMarks(game, hunt);
+        _requireNothingStranded(game, hunt);
         (, address sender,) = vm.readCallers();
         require(game.owner() == sender, "the sender does not own the game");
         require(address(hunt.fishNft()) == address(game.fishNft()), "the hunt mints into another fish contract");

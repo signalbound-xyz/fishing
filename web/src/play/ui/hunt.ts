@@ -2,7 +2,8 @@
  * The Season Hunt page, and the hunt's strip under the pond's Cast button.
  *
  * A weekly season is three hunts, one after another: each has its own target fish, its own waters and bonus table,
- * its own prize and its own winner, the first angler to hook the fish. The page reads from the top down:
+ * its own prize and its own winner: the first angler whose seasonal cast hooks the fish and ends with a landed
+ * catch (LANDING_RULE below; the first hunt contract counted the hook alone). The page reads from the top down:
  *
  *   the week       what it is called, its dates, what it pays in all, how far it has got, what comes next
  *   three hunts    a tile each, the one that matters now picked
@@ -29,7 +30,7 @@ import { emit, state } from '../../store';
 import { LURES, RODS } from '../../tackle/catalog';
 import { h, mount, shortAddr, sigOf } from '../../ui/dom';
 import { fishArt } from '../fishSprite';
-import { HUNT_DEMO, HUNT_DEPLOYED, activeHunt, armHunt, huntBlocker, huntCastFor, huntNow, huntOps, hunts, isFinal, loadHunts, myChance, myHits, myOnTheLine, myWaiting, needsTicket, showMoreHunts, statusNow, syncHunt, tackleOf, ticketBlocker, ticketText, weekNow, weeksNow, type HuntSeason, type PendingAttempt } from '../hunt';
+import { HUNT_DEMO, HUNT_DEPLOYED, activeHunt, armHunt, earlier, earlierOps, huntBlocker, huntCastFor, huntNow, huntOps, hunts, isFinal, loadHunts, myChance, myHits, myOnTheLine, myWaiting, needsTicket, showMoreHunts, statusNow, syncHunt, tackleOf, ticketBlocker, ticketText, weekNow, weeksNow, type EarlierHunt, type HuntSeason, type PendingAttempt } from '../hunt';
 import { CHAIN, ops, refresh } from '../ops';
 import { getSave, rev } from '../state';
 import { rarityTag } from './fmt';
@@ -84,6 +85,7 @@ let optimizeOpen = false;
 let rulesOpen = false;
 
 /** A hooked target counts only once the fish of that cast is landed: the rule of the hunt this build talks to. */
+const LANDING_RULE = 'Hooking the target is not enough. Your seasonal cast must also end with a successfully landed fish.';
 const landingRule = (): boolean => hunts.landingRule === true;
 
 /** A card that folds: its heading is the button. `body` is built only while it is open. */
@@ -235,7 +237,7 @@ function mainView(): HTMLElement[] {
         { class: 'card hunt-card' },
         h('span', { class: 'hunt-kicker', text: 'Season Hunt' }),
         h('h2', { text: 'No season has been announced yet' }),
-        h('p', { class: 'muted', text: 'A weekly season is three hunts, one after another. Each names a target fish and a BLEND prize, and the first angler to hook the fish takes that prize. Check back soon.' }),
+        h('p', { class: 'muted', text: `A weekly season is three hunts, one after another. Each names a target fish and a BLEND prize for the first angler to catch it. ${landingRule() ? `${LANDING_RULE} ` : ''}Check back soon.` }),
       ),
     ];
   }
@@ -323,7 +325,7 @@ function tileFoot(x: Hunt): (Node | string)[] {
     case 'winner':
       return [`Won by ${who(s.winner!.player)}`];
     case 'none':
-      return ['Nobody hooked it'];
+      return [landingRule() ? 'Nobody won it' : 'Nobody hooked it'];
     default:
       return ['Did not run'];
   }
@@ -389,7 +391,7 @@ function stageLine(s: HuntSeason, stage: HuntStage): (Node | string)[] {
     case 'closing':
       return ['Casting is over. A catch made before the end can still be confirmed for ', until(s.finalAt), '.'];
     case 'awaiting':
-      return [`${Holder} ${holder === 'you' ? 'hold' : 'holds'} the catch. It becomes final in `, until(s.finalAt), ', unless an earlier cast that also hooked the fish is confirmed first.'];
+      return [`${Holder} ${holder === 'you' ? 'hold' : 'holds'} the catch. It becomes final in `, until(s.finalAt), `, unless an earlier cast that also hooked the fish${landingRule() ? ' and landed its catch' : ''} is confirmed first.`];
     case 'claimable':
       return [`You won this hunt: ${blend(s.prize)} BLEND and the trophy fish are yours to claim below.`];
     case 'won':
@@ -397,7 +399,7 @@ function stageLine(s: HuntSeason, stage: HuntStage): (Node | string)[] {
     case 'claimed':
       return [`Won by ${holder}. The prize has been claimed.`];
     case 'expired':
-      return [`Nobody hooked the ${fish}. The prize goes back to its sponsor.`];
+      return [landingRule() ? `Nobody won the ${fish}: no cast both hooked it and landed its fish. The prize goes back to its sponsor.` : `Nobody hooked the ${fish}. The prize goes back to its sponsor.`];
     default:
       return ['This hunt was called off before it started.'];
   }
@@ -475,10 +477,10 @@ function setupBlock(s: HuntSeason, st: HuntStatus, save: Save): HTMLElement | nu
   if (st !== 'active' && st !== 'upcoming') return null;
   const fish = fishName(s);
   const how = landingRule()
-    ? `Every cast with the hunt on is one try at the ${fish}. Hook it, land the fish of that cast, and be the first: the whole prize is yours.`
+    ? `Every cast with the hunt on is one try at the ${fish}. ${LANDING_RULE} Be the first to do both and the whole prize is yours.`
     : `Every cast with the hunt on is one try at the ${fish}. The first angler to hook it wins the whole prize.`;
   // the number is the chance to hook the target; landing the fish is the angler's part and is not in it
-  const honest = landingRule() ? 'The chance is to hook the target. The fish of that cast still has to bite and be reeled in, and that part is not in the number.' : null;
+  const honest = landingRule() ? 'The chance shown is to hook the target. Whether a fish bites on that cast and whether you win its reel fight is not in the number.' : null;
   const more = h('button', {
     class: 'link hunt-setup-more',
     text: optimizeOpen ? 'Hide the comparison' : 'Optimize your setup',
@@ -617,7 +619,7 @@ function resultCard(s: HuntSeason): HTMLElement | null {
     return h(
       'section',
       { class: 'card hunt-card hunt-result' },
-      h('h3', { text: st === 'cancelled' ? 'This hunt did not run' : 'Nobody hooked it' }),
+      h('h3', { text: st === 'cancelled' ? 'This hunt did not run' : landingRule() ? 'Nobody won it' : 'Nobody hooked it' }),
       h('p', {
         class: 'muted',
         text:
@@ -625,7 +627,7 @@ function resultCard(s: HuntSeason): HTMLElement | null {
             ? s.sponsor
               ? 'It was called off before it started. The prize goes back to its sponsor.'
               : 'Its prize was never put up, so nobody could cast.'
-            : `The hunt is over for good. ${s.attempts.toLocaleString('en-US')} seasonal casts were made and the ${fishName(s)} got away from every one. The prize goes back to its sponsor, who may put it into a later hunt.`,
+            : `The hunt is over for good. ${s.attempts.toLocaleString('en-US')} seasonal casts were made and ${landingRule() ? `none both hooked the ${fishName(s)} and landed its fish` : `the ${fishName(s)} got away from every one`}. The prize goes back to its sponsor, who may put it into a later hunt.`,
       }),
       s.sponsor ? h('div', { class: 'hunt-row' }, h('span', { class: 'k', text: 'Prize' }), h('span', { text: s.returned ? `${blend(s.prize)} BLEND · returned to the sponsor` : `${blend(s.prize)} BLEND · still held by the hunt` })) : null,
       mine && !s.returned
@@ -643,7 +645,7 @@ function resultCard(s: HuntSeason): HTMLElement | null {
     h('h3', { text: final ? (isMe ? (s.paid ? 'You won this hunt · prize claimed' : 'You won this hunt') : 'Winner') : isMe ? 'You hold the catch' : 'The target is hooked' }),
     final
       ? null
-      : h('p', { class: 'muted' }, 'Awaiting the final result. This cast holds the catch and casting is closed. It becomes final in ', until(s.finalAt), ': until then a cast made earlier that also hooked the fish can still be confirmed, and would come first.'),
+      : h('p', { class: 'muted' }, 'Awaiting the final result. This cast holds the catch and casting is closed. It becomes final in ', until(s.finalAt), `: until then a cast made earlier that also hooked the fish${landingRule() ? ' and landed its catch' : ''} can still be confirmed, and would come first.`),
     row('Angler', accountLink(w.player), isMe ? h('span', { class: 'hunt-you', text: 'you' }) : null, ' ', accountExplorerLink(w.player)),
     row('Fish', `${fishName(s)} at ${waterName(w.water)}`),
     row('Tackle', `${rodName(w.rod)} · ${lureName(w.lure)}`),
@@ -679,7 +681,10 @@ function rulesCard(s: HuntSeason, w: Week): HTMLElement {
       h('li', { text: 'A seasonal cast is an ordinary cast made with the hunt switched on. It costs the same energy, wears the same rod and uses the same lure, and you land whatever bites, as always.' }),
       h('li', { text: `On top of that, each such cast is one attempt at the ${fishName(s)}: a separate draw, with the odds shown here for your tackle and water. It changes nothing about your ordinary catch.` }),
       landing
-        ? h('li', { text: 'A cast that hooks the target counts only if the fish of that same cast is landed: it has to bite, and you have to win its reel fight. A fish that does not bite, gets away or is left in the water takes the catch with it. The game checks this itself; the page cannot decide it.' })
+        ? h('li', { text: `${LANDING_RULE} The fish of that same cast has to bite, and you have to win its reel fight. No bite, a snapped or slack line, a fish that gets away or a cast left in the water takes the catch with it, and a fish landed on another cast does not help. The game checks this itself; the page cannot decide it.` })
+        : null,
+      landing
+        ? h('li', { text: `The fish you fight on the reel is your ordinary catch, whatever bit on that cast. The ${fishName(s)} is never on your line: there is no second fight for it, and its trophy is minted for the winner with the prize.` })
         : null,
       h('li', {
         text: landing
@@ -709,7 +714,9 @@ function sideView(): HTMLElement[] {
   const weeks = weeksNow();
   const w = shownWeek(weeks);
   return [
+    hunts.attached === false ? h('p', { class: 'hunt-note warn', attrs: { role: 'status' }, text: 'The game is not taking seasonal casts from this hunt right now, so none are offered. Ordinary fishing is not affected.' }) : null,
     archiveSection(weeks, w),
+    earlierSection(),
     h('p', { class: 'hunt-also' }, 'Tournaments are retired: no new ones are announced. Their results and any prize not yet claimed are kept: ', h('a', { class: 'link', text: 'Legacy tournaments →', attrs: { href: '#/cup' } })),
   ].filter((x): x is HTMLElement => !!x);
 }
@@ -821,7 +828,7 @@ function tackleSection(s: HuntSeason): HTMLElement | null {
         trying ? `${today} casts · what-if` : `${today} casts`,
         shareText(atLeastOnce(chance, today)),
         trying && me ? `yours now: ${shareText(atLeastOnce(own, today))}` : me && st === 'active' ? 'your casts left today' : 'a full day of casts',
-        'The chance that at least one of that many casts hooks the target. Somebody else may hook it first: this is your own luck, not your chance to win.',
+        landingRule() ? 'The chance that at least one of that many casts hooks the target. A hook counts only with a landed fish, and somebody else may get there first: this is your own luck with the draw, not your chance to win.' : 'The chance that at least one of that many casts hooks the target. Somebody else may hook it first: this is your own luck, not your chance to win.',
       ),
     ),
     whatIf,
@@ -938,6 +945,64 @@ function archiveSection(weeks: Week[], shown: Week | null): HTMLElement {
   );
 }
 
+/**
+ * The hunt contracts before this one (play/hunt.ts): what was announced there and how it ended. Nothing can be
+ * fished there any more; a prize that was won is still the winner's to claim there, and a prize nobody won goes
+ * back to its sponsor once that season's own time is over. Those two are the only buttons.
+ */
+function earlierSection(): HTMLElement | null {
+  const shown = earlier.filter((e) => e.loaded && e.seasons.length > 0);
+  if (shown.length === 0) return null;
+  const me = state.wallet?.address.toLowerCase();
+  const now = huntNow();
+  const line = (e: EarlierHunt, s: HuntSeason): HTMLElement => {
+    const over = now >= s.finalAt;
+    const mine = !!me && s.winner?.player.toLowerCase() === me;
+    const sponsor = !!me && s.sponsor?.toLowerCase() === me;
+    let end: (Node | string)[];
+    let action: HTMLElement | null = null;
+    if (s.winner) {
+      end = [`${who(s.winner.player)} · ${s.paid ? 'claimed' : over ? 'not claimed yet' : 'not final'}`];
+      if (mine && over && !s.paid) {
+        action = h('button', { class: `btn btn-sm${hunts.busy === 'earlier-claim' ? ' busy' : ''}`, text: hunts.busy === 'earlier-claim' ? 'Claiming…' : `Claim ${blend(s.prize)} BLEND`, disabled: !!hunts.busy, attrs: { type: 'button' }, onclick: () => void earlierOps.claim(e, s) });
+      }
+    } else if (!s.sponsor || statusNow(s, now) === 'cancelled') {
+      end = ['did not run'];
+    } else if (s.returned) {
+      end = ['no winner · prize returned or moved on'];
+    } else if (over) {
+      end = ['no winner · prize goes back to its sponsor'];
+      if (sponsor) {
+        action = h('button', { class: `btn btn-sm${hunts.busy === 'earlier-reclaim' ? ' busy' : ''}`, text: hunts.busy === 'earlier-reclaim' ? 'Taking it back…' : 'Take the prize back', disabled: !!hunts.busy, attrs: { type: 'button' }, onclick: () => void earlierOps.reclaim(e, s) });
+      }
+    } else {
+      end = ['closed early, no winner · prize goes back to its sponsor in ', until(s.finalAt)];
+    }
+    return h(
+      'li',
+      { class: 'hunt-arc-line hunt-earlier-line', title: s.name },
+      fishArt(s.speciesId, { cls: 'hunt-arc-art' }),
+      h('span', { class: 'n' }, h('b', { text: fishName(s) }), h('span', { class: 'muted', text: ` · ${blend(s.prize)} BLEND` })),
+      h('span', { class: 'e' }, ...end),
+      action,
+    );
+  };
+  return h(
+    'section',
+    { class: 'hunt-history hunt-earlier' },
+    h('h3', { text: 'Earlier hunt' }),
+    h('p', { class: 'muted small', text: 'The first Season Hunt, where hooking the target alone won, is retired and takes no more casts. Its results are kept here. A prize won there can still be claimed, and a prize nobody won goes back to its sponsor.' }),
+    ...shown.map((e) =>
+      h(
+        'div',
+        { class: 'hunt-arc' },
+        h('ul', { class: 'hunt-arc-lines' }, e.seasons.map((s) => line(e, s))),
+        EXPLORER_URL ? h('a', { class: 'link small', text: `Contract ${shortAddr(e.address)} ↗`, attrs: { href: `${EXPLORER_URL}/address/${e.address}`, target: '_blank', rel: 'noopener' } }) : null,
+      ),
+    ),
+  );
+}
+
 // ------------------------------------------------------------------ at the pond
 
 /** What the pond's controls depend on of the hunt, for their render signature. */
@@ -971,7 +1036,7 @@ export function huntStrip(busy: boolean): HTMLElement | null {
 
   let line: string;
   if (blocker) line = hunts.armed ? `${blocker}. Casts here are ordinary casts.` : blocker;
-  else if (on) line = `Every cast here is also a shot at the ${fishName(s)}: ${oddsText(chance)} per cast (${timesText(s.odds, chance)})${landingRule() ? ', and that fish must be landed' : ''} · ${s.attemptsLeft} left today`;
+  else if (on) line = `Every cast here is also a shot at the ${fishName(s)}: ${oddsText(chance)} per cast (${timesText(s.odds, chance)})${landingRule() ? ', if you also land the fish of that cast' : ''} · ${s.attemptsLeft} left today`;
   else line = `Switch the hunt on to make your casts here count: ${oddsText(chance)} per cast · ${s.attemptsLeft} left today`;
 
   const last = hunts.last && hunts.last.season === s.id && hunts.last.player.toLowerCase() === state.wallet.address.toLowerCase() ? hunts.last : null;

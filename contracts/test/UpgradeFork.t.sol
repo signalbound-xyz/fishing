@@ -47,6 +47,11 @@ contract UpgradeForkTest is GameStateReader {
         if (bytes(rpc).length == 0) return;
         vm.createSelectFork(rpc);
         forked = true;
+        // Fluent serves the block-hash history of EIP-2935 from a system contract of its own, whose code this
+        // EVM cannot run: one call to it burns the gas of the whole test (the game asks it for a cast older than
+        // 256 blocks). The contract of the EIP stands in for it, over what the fork stores at that address: such
+        // a cast reads as expired, as on a chain that no longer has the hash.
+        vm.etch(HISTORY, HISTORY_CODE);
         string memory json = vm.readFile(string.concat(vm.projectRoot(), "/../deployments/", vm.toString(block.chainid), ".json"));
         game = FishingGame(vm.parseJsonAddress(json, ".game"));
         cup = Tournaments(vm.parseJsonAddress(json, ".tournaments"));
@@ -339,8 +344,13 @@ contract UpgradeForkTest is GameStateReader {
     function _hookOnFork(address who, ReelJudge judge) internal returns (uint64 target) {
         vm.prank(who);
         game.cast(0);
+        return _biteOnFork(who, judge);
+    }
+
+    /// @dev The block of the cast `who` has in the water gets a hash under which a fish bites.
+    function _biteOnFork(address who, ReelJudge judge) internal returns (uint64 target) {
         target = _castOf(game, who).targetBlock;
-        vm.roll(target + 1);
+        if (block.number <= target) vm.roll(target + 1);
         uint256 next = fish.nextId();
         for (uint256 i;; i++) {
             vm.setBlockhash(target, keccak256(abi.encode("fork bite", who, target, i)));
@@ -439,23 +449,94 @@ contract UpgradeForkTest is GameStateReader {
         );
     }
 
-    /// @dev Season Hunt on the real state, after the game is upgraded by the real script. Where the game does not
-    ///      listen to a hunt yet, one is deployed on the drand beacon and attached by `script/SeasonHunt.s.sol`,
-    ///      as the game's owner; where it already does, the upgrade must leave it attached and that one is used.
-    ///      A season is announced from the repository's season file and funded with the network's own BLEND; a
-    ///      newcomer's cast, bound to a round drand really made, hooks the target, is recorded by a stranger and
-    ///      claimed. The clock is moved to that round's time for it. Nobody else's holdings may move.
+    /// @dev A newcomer whose attempt number `seq` at season `id` the known drand round decides in their favour.
+    function _luckyAt(SeasonHunt hunt, uint256 id, uint64 seq, uint256 chance) internal returns (address lucky) {
+        for (uint256 i;; i++) {
+            lucky = makeAddr(string.concat("fork hunter ", vm.toString(seq), "/", vm.toString(i)));
+            uint256 draw = uint256(keccak256(abi.encode(DRAND_RANDOMNESS, block.chainid, address(hunt), id, seq, lucky)));
+            if (draw % 1e9 < chance) return lucky;
+        }
+    }
+
+    /// @dev What a hunt holds and has announced.
+    function _huntState(SeasonHunt h) internal view returns (bytes32) {
+        uint256 n = h.count();
+        bytes32 seasons;
+        for (uint256 id; id < n; id++) seasons = keccak256(abi.encode(seasons, h.season(id)));
+        return keccak256(abi.encode(n, seasons, h.escrowed(), h.blend().balanceOf(address(h))));
+    }
+
+    /// @dev The game's owner attaches the hunt the deployments file names where the game listens to `live` (or
+    ///      to none). Nothing a player holds, nothing the old hunt holds and nothing the new one holds may move,
+    ///      and the old hunt takes no cast from then on.
+    function _replaceHuntOnFork(SeasonHuntScript script, address live, address named) internal returns (SeasonHunt hunt) {
+        bytes32[] memory was = new bytes32[](players.length);
+        for (uint256 i; i < players.length; i++) was[i] = _playerState(players[i]);
+        bytes32 world = _worldState();
+        bytes32 old = live == address(0) ? bytes32(0) : _huntState(SeasonHunt(live));
+        bytes32 fresh = _huntState(SeasonHunt(named));
+
+        hunt = script.rehearseAttach(game.owner());
+
+        assertEq(address(hunt), named);
+        for (uint256 i; i < players.length; i++) {
+            assertEq(_playerState(players[i]), was[i], string.concat("attaching the hunt changed ", vm.toString(players[i])));
+        }
+        assertEq(_worldState(), world, "attaching the hunt changed fish, tournaments or the catalog");
+        assertEq(_huntState(hunt), fresh, "attaching the hunt changed it");
+        if (live == address(0)) return hunt;
+        SeasonHunt legacy = SeasonHunt(live);
+        assertEq(_huntState(legacy), old, "replacing the hunt changed what it holds");
+        // it takes no more casts: the game answers the attached hunt alone
+        uint256 n = legacy.count();
+        uint256 refused;
+        for (uint256 id; id < n; id++) {
+            if (legacy.status(id) != SeasonHunt.Status.Active) continue;
+            vm.prank(makeAddr("fork latecomer"));
+            vm.expectRevert(abi.encodeWithSignature("OwnableUnauthorizedAccount(address)", live));
+            legacy.cast(id, 0);
+            refused++;
+        }
+        assertEq(_huntState(legacy), old);
+        emit log_named_address("hunt replaced", live);
+        emit log_named_uint("its seasons that take no more casts", refused);
+    }
+
+    /// @dev Season Hunt on the real state, after the game is upgraded by the real script: the hunt the
+    ///      deployments file names, attached by `script/SeasonHunt.s.sol` as the game's owner where the game
+    ///      does not listen to it yet.
+    ///
+    ///      Where the game listens to another hunt, this is the rehearsal of replacing it: the old hunt keeps
+    ///      every season and every BLEND it holds, takes no more casts, and no player's holdings move.
+    ///
+    ///      Then the rule of a version 2 hunt, on a season announced from the repository's season file and
+    ///      funded with the network's own BLEND. Three newcomers cast, all bound to a round drand really made
+    ///      and all hooking the target by its draw. The first lets the fish go: that hit can never be recorded.
+    ///      The second and the third land theirs; the third is recorded first and the second, being earlier,
+    ///      takes the catch from it. The winner claims the prize and the trophy. Nobody else's holdings move.
     function test_seasonHuntOnTheForkAfterTheUpgrade() public onFork {
         (bool hasHook, bytes memory out) = address(game).staticcall(abi.encodeWithSignature("seasonHunt()"));
         address live = hasHook ? abi.decode(out, (address)) : address(0);
         _upgrade();
         assertEq(game.seasonHunt(), live, "the upgrade changed who may cast for players");
 
+        string memory json = vm.readFile(string.concat(vm.projectRoot(), "/../deployments/", vm.toString(block.chainid), ".json"));
+        address named = vm.keyExistsJson(json, ".seasonHunt") ? vm.parseJsonAddress(json, ".seasonHunt") : address(0);
         SeasonHuntScript script = new SeasonHuntScript();
-        SeasonHunt hunt = live == address(0) ? script.rehearse(game.owner(), "drand") : SeasonHunt(live);
+        SeasonHunt hunt;
+        if (named == address(0)) {
+            hunt = live == address(0) ? script.rehearse(game.owner(), "drand") : SeasonHunt(live);
+        } else if (named == live) {
+            hunt = SeasonHunt(named);
+        } else {
+            hunt = _replaceHuntOnFork(script, live, named);
+        }
         assertEq(game.seasonHunt(), address(hunt));
         assertEq(address(hunt.game()), address(game), "the hunt belongs to another game");
         assertEq(address(hunt.fishNft()), address(fish));
+        assertEq(hunt.VERSION(), 2, "this rehearsal is for a hunt whose hit needs a landed fish");
+        ReelJudge judge = ReelJudge(lens.reelJudge());
+        assertTrue(address(judge) != address(0), "no reel judge is attached: a version 2 hunt takes no cast");
         DrandBeacon drand = DrandBeacon(address(hunt.beacon()));
         assertTrue(drand.unbiasable(), "this rehearsal is for a hunt on the drand beacon");
         assertEq(drand.verify(DRAND_ROUND, DRAND_SIGNATURE), DRAND_RANDOMNESS);
@@ -482,48 +563,76 @@ contract UpgradeForkTest is GameStateReader {
         vm.stopPrank();
         assertEq(hunt.escrowed(), escrow + r.prize);
         assertEq(blend.balanceOf(address(hunt)), held + r.prize);
-
-        // a newcomer with the free rod at the pond whose first attempt the round decides in their favour
-        vm.warp(castAt);
-        address lucky;
-        for (uint256 i;; i++) {
-            lucky = makeAddr(string.concat("fork hunter ", vm.toString(i)));
-            uint256 draw = uint256(
-                keccak256(abi.encode(DRAND_RANDOMNESS, block.chainid, address(hunt), id, uint64(0), lucky))
-            );
-            if (draw % 1e9 < r.baseChance) break;
-        }
-        uint256 casts = game.totalCasts();
-        vm.prank(lucky);
-        uint64 seq = hunt.cast(id, 0);
-        assertEq(seq, 0);
-        assertEq(game.totalCasts(), casts + 1, "a seasonal cast is a cast of the game");
-        assertEq(game.currentEnergy(lucky), 19, "the pond's energy was not charged");
-        uint64 target = _castOf(game, lucky).targetBlock;
-        assertGt(target, 0);
         assertEq(hunt.chance(id, 0, 0, 0), r.baseChance);
 
-        // the round is not made yet; once it is, anybody records the hit
+        // three newcomers with the free rod at the pond, each of whose attempts the round decides in their favour
+        vm.warp(castAt);
+        address[3] memory hunter;
+        uint256 casts = game.totalCasts();
+        for (uint64 k; k < 3; k++) {
+            hunter[k] = _luckyAt(hunt, id, k, r.baseChance);
+            vm.roll(block.number + 3);
+            vm.prank(hunter[k]);
+            assertEq(hunt.cast(id, 0), k);
+            assertEq(game.currentEnergy(hunter[k]), 19, "the pond's energy was not charged");
+            assertEq(uint8(hunt.landingOf(id, k)), uint8(SeasonHunt.Landing.Water));
+        }
+        assertEq(game.totalCasts(), casts + 3, "a seasonal cast is a cast of the game");
+
+        // the round is not made yet; once it is, every draw is a hit, and none can be recorded before its fish
         vm.expectRevert(DrandBeacon.BadProof.selector);
-        hunt.settle(id, seq, "");
+        hunt.settle(id, 0, "");
         vm.warp(castAt + drand.margin() + 5);
-        assertTrue(hunt.outcome(id, seq, DRAND_SIGNATURE));
-        vm.prank(makeAddr("fork stranger"));
-        hunt.settle(id, seq, DRAND_SIGNATURE);
-        assertEq(uint8(hunt.status(id)), uint8(SeasonHunt.Status.WinnerFound));
+        for (uint64 k; k < 3; k++) {
+            assertTrue(hunt.outcome(id, k, DRAND_SIGNATURE));
+            vm.expectRevert(SeasonHunt.NotLanded.selector);
+            hunt.settle(id, k, DRAND_SIGNATURE);
+        }
 
-        // the ordinary catch of that cast is landed by the game as ever
-        vm.roll(target + 1);
-        vm.setBlockhash(target, keccak256("fork hunt"));
-        vm.prank(lucky);
+        // the first has a fish on the line and does not fight it: gone, and the hit with it, for good
+        uint256 minted = fish.nextId();
+        _biteOnFork(hunter[0], judge);
+        vm.prank(hunter[0]);
         game.reel("");
-        assertEq(_castOf(game, lucky).targetBlock, 0);
+        assertEq(fish.nextId(), minted, "a fish was minted for a fight nobody played");
+        assertEq(uint8(hunt.landingOf(id, 0)), uint8(SeasonHunt.Landing.Lost));
+        vm.expectRevert(SeasonHunt.NotLanded.selector);
+        hunt.settle(id, 0, DRAND_SIGNATURE);
+        // a fish landed on a later cast of theirs is of no use to that attempt
+        _hookOnFork(hunter[0], judge);
+        _landWith(game, judge, hunter[0]);
+        assertEq(fish.balanceOf(hunter[0]), 1);
+        vm.expectRevert(SeasonHunt.NotLanded.selector);
+        hunt.settle(id, 0, DRAND_SIGNATURE);
 
-        // not final inside the window; after it the prize and the trophy
+        // the other two fight and land; the later attempt is recorded first, the earlier one takes the catch
+        for (uint64 k = 1; k < 3; k++) {
+            _biteOnFork(hunter[k], judge);
+            _landWith(game, judge, hunter[k]);
+            assertEq(fish.balanceOf(hunter[k]), 1);
+            assertEq(uint8(hunt.landingOf(id, k)), uint8(SeasonHunt.Landing.Landed));
+        }
+        vm.prank(makeAddr("fork stranger"));
+        hunt.settle(id, 2, DRAND_SIGNATURE);
+        assertEq(uint8(hunt.status(id)), uint8(SeasonHunt.Status.WinnerFound));
+        assertEq(hunt.season(id).winnerSeq, 2);
+        vm.prank(makeAddr("fork stranger"));
+        hunt.settle(id, 1, DRAND_SIGNATURE);
+        assertEq(hunt.season(id).winnerSeq, 1);
+        vm.expectRevert(SeasonHunt.TargetAlreadyHooked.selector);
+        hunt.settle(id, 2, DRAND_SIGNATURE);
+        vm.expectRevert(SeasonHunt.NotLanded.selector);
+        hunt.settle(id, 0, DRAND_SIGNATURE);
+        address lucky = hunter[1];
+
+        // not final inside the window; after it the prize and the trophy, to the winner alone
         vm.prank(lucky);
         vm.expectRevert(SeasonHunt.NotFinal.selector);
         hunt.claim(id);
         vm.warp(castAt + r.settleWindow + 1);
+        vm.prank(hunter[2]);
+        vm.expectRevert(SeasonHunt.NotWinner.selector);
+        hunt.claim(id);
         uint256 fishBefore = fish.balanceOf(lucky);
         vm.prank(lucky);
         assertEq(hunt.claim(id), r.prize);

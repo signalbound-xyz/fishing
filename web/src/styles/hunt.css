@@ -787,6 +787,30 @@
 .hunt-arc-winner .e {
   color: var(--r4);
 }
+/* the hunt before this one: how a season ended is a sentence there, so it gets a row of its own */
+.hunt-earlier .hunt-arc {
+  padding: 8px 0;
+}
+.hunt-earlier-line {
+  grid-template-columns: 26px minmax(0, 1fr);
+  row-gap: 2px;
+}
+.hunt-earlier-line + .hunt-earlier-line {
+  margin-top: 6px;
+}
+.hunt-earlier-line .e,
+.hunt-earlier-line .btn {
+  grid-column: 2;
+  white-space: normal;
+}
+.hunt-earlier-line .btn {
+  justify-self: start;
+  margin-top: 2px;
+}
+.hunt-earlier .hunt-arc > .link {
+  display: block;
+  padding: 4px 10px 0;
+}
 .cup-legacy {
   margin: 0 0 8px;
 }

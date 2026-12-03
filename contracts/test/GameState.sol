@@ -19,6 +19,14 @@ import {FightBot} from "./FightBot.sol";
 ///      The slot numbers are stated here a second time, on purpose: GameLens has its own copy, which
 ///      test/GameLens.t.sol checks against getters written by the compiler.
 abstract contract GameStateReader is Test {
+    address internal constant HISTORY = 0x0000F90827F1C53a10cb7A02335B175320002935;
+    uint256 internal constant HISTORY_WINDOW = 8_191;
+    /// @dev The contract of EIP-2935 as the EIP gives it. Fluent serves the same interface from a system contract
+    ///      of its own (checked on the live network, web/live): the hash for one of the last 8,191 blocks, a
+    ///      revert for any other.
+    bytes internal constant HISTORY_CODE =
+        hex"3373fffffffffffffffffffffffffffffffffffffffe14604657602036036042575f35600143038111604257611fff81430311604257611fff9006545f5260205ff35b5f5ffd5b5f35611fff60014303065500";
+
     uint256 internal constant SPECIALS_SLOT = 8;
     uint256 internal constant ACHIEVEMENTS_SLOT = 9;
     uint256 internal constant BEST_CATCH_SLOT = 17;

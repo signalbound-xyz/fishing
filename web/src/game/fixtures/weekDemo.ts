@@ -187,7 +187,7 @@ export function demoWeeks(scene: string, now: number, me: string | null): DemoWe
     seasons: seasons.reverse(),
     entries: [
       entry('demo-before', 'The First Three', 'The week before this one.', before, 1),
-      entry('demo-now', 'The Three Strays', 'Three fish have left their home waters this week, one after another. Each is a hunt of its own: the first angler to hook it takes that hunt’s prize.', start, 4),
+      entry('demo-now', 'The Three Strays', 'Three fish have left their home waters this week, one after another. Each is a hunt of its own: the first angler to hook it, on a cast that also ends with a landed fish, takes that hunt’s prize.', start, 4),
     ],
   };
 }

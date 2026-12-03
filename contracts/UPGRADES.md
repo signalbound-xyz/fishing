@@ -320,9 +320,14 @@ is never delegatecalled by them.
   Lake they had unlocked, hook the target, land the ordinary catch and claim. Their energy, rod and lure are
   charged as by `cast`; every other player, fish and tournament reads as before.
   `test/UpgradeFork.t.sol` (`test_seasonHuntOnTheForkAfterTheUpgrade`) does it on a fork of Fluent Testnet with
-  the real scripts and the network's own BLEND and fish contracts: upgrade, `SeasonHuntScript` deploy and attach on
-  the drand beacon, a season from the repository's season file, a newcomer's cast decided by a round drand really
-  made, the prize and the trophy; the holdings of every player the chain knows are compared before and after.
+  the real scripts and the network's own BLEND and fish contracts: upgrade, then the hunt named in the
+  deployments file, attached by `SeasonHuntScript` where the game listens to another (the old hunt must keep
+  every season and every BLEND, and refuse casts from then on), a season from the repository's season file, and
+  the rule of a version 2 hunt on casts decided by a round drand really made: a hit whose fish was let go cannot
+  be recorded, a later landed hit is recorded and an earlier landed one takes the catch from it, the prize and
+  the trophy go to that one; the holdings of every player the chain knows are compared before and after. (On the
+  fork the block-hash history contract of EIP-2935 is replaced by the EIP's own code: Fluent serves it from a
+  system contract the test EVM cannot run.)
 - **Rollback**: detach the hunt (`setSeasonHunt(0)`), then pointing the proxy back at release 002 is safe: the old
   code never reads the new slot. If the hunt is still attached to old code, `SeasonHunt.cast` reverts as a whole,
   because the game has no `castFor`: nothing is charged and no attempt is recorded. Prizes already in escrow are in
