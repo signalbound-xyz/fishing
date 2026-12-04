@@ -80,6 +80,32 @@ export function mount(el: HTMLElement, sig: () => string, render: () => Child | 
   };
 }
 
+/**
+ * Wraps a redraw of `host` so that it does not take the keyboard away: the element that had the focus is found
+ * again by its `id` in what was drawn, focused without scrolling, and given its cursor back. A page whose data is
+ * refreshed in the background uses it, so a refresh never interrupts typing in a search field or tabbing through
+ * the page. Elements that should survive a redraw this way need an `id`.
+ */
+export function keepFocus(host: HTMLElement, draw: () => void): () => void {
+  return () => {
+    const was = document.activeElement;
+    const id = was instanceof HTMLElement && host.contains(was) ? was.id : '';
+    const cursor = was instanceof HTMLInputElement ? ([was.selectionStart, was.selectionEnd] as const) : null;
+    draw();
+    if (!id) return;
+    const now = document.getElementById(id);
+    if (!now || now === document.activeElement || !host.contains(now)) return;
+    now.focus({ preventScroll: true });
+    if (cursor && now instanceof HTMLInputElement) {
+      try {
+        now.setSelectionRange(cursor[0], cursor[1]);
+      } catch {
+        /* a field of a type that has no cursor to place */
+      }
+    }
+  };
+}
+
 export const big = (_k: string, v: unknown): unknown => (typeof v === 'bigint' ? v.toString() : v);
 export const sigOf = (...parts: unknown[]): string => JSON.stringify(parts, big);
 

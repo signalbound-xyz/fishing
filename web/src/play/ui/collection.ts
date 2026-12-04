@@ -2,9 +2,11 @@
  * The Collection tab: everything the player collects, behind one short row of sections.
  *
  *   Species       the permanent encyclopedia, a water at a time, with each water's mastery
- *   Trophy Room   the favourite catches (ui/trophyRoom.ts)
  *   Special Fish  the special fish, what they unlock and the passive bonus (ui/trophies.ts)
  *   Achievements  the collector's totals and every reward that can be claimed
+ *
+ * The Trophy Room used to be a fourth section here. It is a page of its own now (`#/room`, ui/myRoom.ts), and a
+ * request for the old section is sent there (play/app.ts).
  *
  * One section is on screen at a time, and the waters of the encyclopedia fold, so the tab stays short on a phone.
  * Other parts of the page open a section through `openCollection` (the `fishing:open-tab` event, play/app.ts).
@@ -24,13 +26,10 @@ import { getSave, rev } from '../state';
 import { pearl, rarityTag } from './fmt';
 import { masteryBadge } from './masteryBadge';
 import { renderSpecials, specialsSig } from './trophies';
-import { trophiesOf } from '../../game/favorites';
-import { renderRoom, roomSig } from './trophyRoom';
 
-export type CollectionView = 'species' | 'room' | 'special' | 'achievements';
+export type CollectionView = 'species' | 'special' | 'achievements';
 const VIEWS: [CollectionView, string][] = [
   ['species', 'Species'],
-  ['room', 'Trophy Room'],
   ['special', 'Special Fish'],
   ['achievements', 'Achievements'],
 ];
@@ -42,7 +41,7 @@ let redraw: () => void = () => {};
 export function initCollection(host: HTMLElement): () => void {
   redraw = mount(
     host,
-    () => sigOf(rev(), claimsSig(), view, openWaters && [...openWaters], roomSig(), specialsSig()),
+    () => sigOf(rev(), claimsSig(), view, openWaters && [...openWaters], specialsSig()),
     render,
     whilePlayerLoads(() => panelSkeleton('Loading your collection', { line: 'Discovered 00/00 species', boxes: 4, height: 88 })),
   );
@@ -332,12 +331,10 @@ function collector(s: Save): HTMLElement[] {
 function render(): HTMLElement[] {
   const s = getSave();
   const st = collectorStats(s);
-  const trophies = trophiesOf(s).length;
   const toClaim = achievements(s).filter((a) => a.done && !a.claimed).length;
   /** What a section holds, beside its name: read without opening it. */
   const count: Record<CollectionView, string> = {
     species: `${st.discovered}/${st.total}`,
-    room: trophies ? String(trophies) : '',
     special: s.specialsFound.length ? String(s.specialsFound.length) : '',
     achievements: toClaim ? `${toClaim} to claim` : '',
   };
@@ -353,6 +350,6 @@ function render(): HTMLElement[] {
       ),
     ),
   );
-  const body = view === 'species' ? species(s) : view === 'room' ? renderRoom(redraw) : view === 'special' ? renderSpecials(redraw) : collector(s);
+  const body = view === 'species' ? species(s) : view === 'special' ? renderSpecials(redraw) : collector(s);
   return [nav, h('div', { class: `dex-view dex-view-${view}`, attrs: { role: 'tabpanel' } }, body)];
 }

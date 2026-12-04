@@ -3,21 +3,24 @@
  *
  * What is drawn is read from the chain (play/room.ts, roomRead.ts): the fish the owner saved in the Trophy Rooms
  * contract and holds right now, as the game's contracts describe them, in the design the owner chose and has
- * unlocked. A room that is not published is not drawn, whoever asks; the owner changes theirs in the Collection,
- * never here, so this page has no control a visitor could misuse.
+ * unlocked. A room that is not published is not drawn, whoever asks; the owner changes theirs on their own page
+ * (`#/room`), never here, so this page has no control a visitor could misuse. The wall itself is the same one the
+ * owner sees (`gallery`, ui/trophyRoom.ts), without the remove buttons.
+ *
+ * The room is read again while it is open, and reads can overlap: an answer is only put on screen if no later
+ * read has been before it (game/latest.ts), and a read that fails leaves the room on screen marked as possibly
+ * behind the chain. Unpublishing takes the page away here; what the chain recorded stays readable on the chain.
  */
 import { EXPLORER_URL } from '../../config';
-import { LOCATIONS, QUALITIES, SPECIES } from '../../game/content';
-import { ALL, TROPHY_PAGE, pageOf, type TrophySort } from '../../game/favorites';
+import { QUALITIES, SPECIES } from '../../game/content';
+import { latest, type Latest } from '../../game/latest';
 import { designOf, parseAddress, roomRecord, type PublicRoom } from '../../game/room';
-import { RARITY_NAMES } from '../../i18n';
 import { state } from '../../store';
 import { fmtWeight, h, icon, mount, sigOf } from '../../ui/dom';
 import { accountName, nameSig } from './accountLink';
-import { dropdown } from '../../ui/dropdown';
 import { toast } from '../../ui/toast';
 import { readPublicRoom, roomLink, type PublicAnswer } from '../room';
-import { frame, type Trophy } from './trophyRoom';
+import { gallery, galleryState, type Trophy } from './trophyRoom';
 
 const PREFIX = '#/angler/';
 /** Is the address bar on an angler's room? */
@@ -25,56 +28,58 @@ export const atAngler = (): boolean => location.hash.startsWith(PREFIX);
 /** The account the address bar names; null when it names none that could exist. */
 export const anglerInHash = (): `0x${string}` | null => (atAngler() ? parseAddress(location.hash.slice(PREFIX.length).split(/[/?]/)[0]) : null);
 
-const SORTS: [TrophySort, string][] = [
-  ['date', 'Newest'],
-  ['rarity', 'Rarest'],
-  ['weight', 'Heaviest'],
-  ['value', 'Most valuable'],
-];
-const ORDER: Record<TrophySort, (a: Trophy, b: Trophy) => number> = {
-  date: (a, b) => b.caughtAt - a.caughtAt,
-  rarity: (a, b) => b.rarity - a.rarity || b.weight - a.weight,
-  weight: (a, b) => b.weight - a.weight,
-  value: (a, b) => b.value - a.value,
-};
-
-/** What the page knows about the room in the address bar. `for` is the address it was asked for. */
-let loaded: { for: string; answer: PublicAnswer | null } = { for: '', answer: null };
-const ui = { sort: 'date' as TrophySort, rarity: ALL, location: ALL, shown: TROPHY_PAGE };
+/**
+ * What the page knows about the room in the address bar. `for` is the address it was asked for; `at` is when the
+ * answer on screen was read, and `stale` says a later read failed, so it may be behind the chain.
+ */
+let loaded: { for: string; answer: PublicAnswer | null; at: number; stale: boolean } = { for: '', answer: null, at: 0, stale: false };
+/** The reads of the room on screen, in the order they were started: another room starts another count. */
+let reads: Latest = latest();
+const ui = galleryState();
 let copied = '';
 let redraw: () => void = () => undefined;
 
-function ask(address: string, again = false): void {
-  if (loaded.for === address && !again) return;
-  // another angler: nothing of the last room stays on screen while this one is on its way
-  loaded = { for: address, answer: null };
-  Object.assign(ui, { sort: 'date', rarity: ALL, location: ALL, shown: TROPHY_PAGE });
+/**
+ * Reads the room and puts the answer on screen, unless a later read got there first. `forgiving` keeps what is
+ * shown when this read fails (the next one is a moment away) and marks it as possibly old; otherwise the failure
+ * is shown, so that a room just opened is never older than that.
+ */
+function read(address: string, forgiving: boolean): void {
+  const room = reads;
+  const ticket = room.begin();
   void readPublicRoom(address).then((answer) => {
-    if (loaded.for !== address) return;
-    loaded = { for: address, answer };
+    // another angler's room is on screen now, or a later read of this one already is
+    if (loaded.for !== address || reads !== room || !room.fresh(ticket)) return;
+    if (forgiving && answer.state === 'error' && loaded.answer && loaded.answer.state !== 'error') {
+      if (!loaded.stale) {
+        loaded = { ...loaded, stale: true };
+        redraw();
+      }
+      return;
+    }
+    room.accept(ticket);
+    loaded = { for: address, answer, at: Date.now(), stale: false };
     redraw();
   });
 }
 
-/**
- * Reads the room that is on screen once more, leaving it on screen meanwhile: its owner may have saved a fish,
- * published it or taken it down since. `forgiving` keeps what is shown when this read fails (the next one is a
- * moment away); otherwise the failure is shown, so that a room is never older than the last time it was opened.
- */
-function reread(address: string, forgiving: boolean): void {
-  void readPublicRoom(address).then((answer) => {
-    if (loaded.for !== address) return;
-    if (forgiving && answer.state === 'error' && loaded.answer) return;
-    loaded = { for: address, answer };
-    redraw();
-  });
+function ask(address: string, again = false): void {
+  if (loaded.for === address && !again) return;
+  // another angler: nothing of the last room stays on screen while this one is on its way, and none of its reads
+  // that are still in the air may land here
+  if (loaded.for !== address) {
+    reads = latest();
+    Object.assign(ui, galleryState());
+  }
+  loaded = { for: address, answer: null, at: 0, stale: false };
+  read(address, false);
 }
 
 /** Called now and then while the game is open: an open room follows the chain. */
 export function refreshAngler(): void {
   if (!atAngler()) return;
   const address = anglerInHash();
-  if (address && loaded.for === address && loaded.answer) reread(address, true);
+  if (address && loaded.for === address && loaded.answer) read(address, true);
 }
 
 const trophies = (room: PublicRoom): Trophy[] =>
@@ -109,10 +114,8 @@ function copy(text: string, what: string): void {
 /** With nobody signed in the game's header is not on the page (app.ts): the room brings its own way around. */
 let isGuest: () => boolean = () => false;
 
-/** To the player's own room: the pond first, then its Collection tab, once the page has turned. */
-function manageMine(): void {
-  window.addEventListener('hashchange', () => setTimeout(() => window.dispatchEvent(new CustomEvent('fishing:open-tab', { detail: 'trophy' })), 0), { once: true });
-}
+/** The player's own room, where it is changed. */
+const MY_ROOM = '#/room';
 
 /** The way around for somebody who came by a link: the game and the season. */
 function nav(): HTMLElement | null {
@@ -151,7 +154,7 @@ function header(address: string, room: PublicRoom, list: Trophy[]): HTMLElement 
         h('button', { class: 'btn btn-sm btn-primary', text: copied === 'Link' ? 'Copied' : 'Copy room link', attrs: { type: 'button' }, onclick: () => copy(link, 'Link') }),
         h('button', { class: 'btn btn-sm', text: copied === 'Address' ? 'Copied' : 'Copy address', title: address, attrs: { type: 'button' }, onclick: () => copy(address, 'Address') }),
         EXPLORER_URL ? h('a', { class: 'btn btn-sm btn-ghost', text: 'Explorer ↗', title: 'This account in the block explorer', attrs: { href: `${EXPLORER_URL}/address/${address}`, target: '_blank', rel: 'noopener noreferrer' } }) : null,
-        mine ? h('a', { class: 'btn btn-sm btn-ghost', text: 'Manage my room', title: 'Save and remove fish, change the design, unpublish', attrs: { href: '#/' }, onclick: manageMine }) : null,
+        mine ? h('a', { class: 'btn btn-sm btn-ghost', text: 'Manage my room', title: 'Remove fish, change the design, unpublish', attrs: { href: MY_ROOM } }) : null,
       ),
     ),
     h(
@@ -165,54 +168,23 @@ function header(address: string, room: PublicRoom, list: Trophy[]): HTMLElement 
   );
 }
 
-function gallery(room: PublicRoom, all: Trophy[], mine: boolean): HTMLElement {
-  if (all.length === 0) {
-    const text = mine ? 'Your public room is empty. Tap ☆ Save on a fish in your Keepnet and it hangs here.' : 'No trophies hang here right now. Fish that are sold or transferred leave the room.';
-    return h('section', { class: 'room ang-room', attrs: { 'data-design': room.design } }, h('p', { class: 'empty room-empty', text }));
-  }
-  const rarities = [...new Set(all.map((t) => t.rarity))].sort((a, b) => a - b);
-  const places = [...new Set(all.map((t) => t.locationId))].sort((a, b) => a - b);
-  if (!rarities.includes(ui.rarity)) ui.rarity = ALL;
-  if (!places.includes(ui.location)) ui.location = ALL;
-  const list = all.filter((t) => (ui.rarity === ALL || t.rarity === ui.rarity) && (ui.location === ALL || t.locationId === ui.location)).sort(ORDER[ui.sort]);
-  const page = pageOf(list, ui.shown);
-  const pick = (change: () => void): void => {
-    change();
-    ui.shown = TROPHY_PAGE;
-    redraw();
-  };
-  const select = <T extends string | number>(name: string, value: T, options: [T, string][], onPick: (v: string) => void): HTMLElement =>
-    dropdown({ label: name, value: String(value), small: true, options: options.map(([v, text]) => ({ value: String(v), label: text })), onPick });
+/** The room on screen could not be read again just now: it is what the chain said at `at`, not what it says now. */
+function staleNote(address: string): HTMLElement | null {
+  if (!loaded.stale) return null;
+  const at = new Date(loaded.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
   return h(
-    'section',
-    { class: 'room ang-room', attrs: { 'aria-label': 'Trophies', 'data-design': room.design } },
-    h(
-      'div',
-      { class: 'toolbar' },
-      h('span', { class: 'muted small', attrs: { role: 'status' }, text: list.length !== all.length ? `${list.length} of ${all.length} match` : 'Tap a fish for its details' }),
-      h('div', { class: 'spacer' }),
-      select('Sort', ui.sort, SORTS, (v) => pick(() => (ui.sort = v as TrophySort))),
-      select('Rarity', ui.rarity, [[ALL, 'All rarities'], ...rarities.map((r) => [r, RARITY_NAMES[r]] as [number, string])], (v) => pick(() => (ui.rarity = Number(v)))),
-      select('Location', ui.location, [[ALL, 'All locations'], ...places.map((l) => [l, LOCATIONS[l]?.name ?? `Location ${l}`] as [number, string])], (v) => pick(() => (ui.location = Number(v)))),
-    ),
-    list.length === 0 ? h('p', { class: 'empty', text: 'No trophies match these filters.' }) : h('div', { class: 'room-grid' }, page.items.map((t) => frame(t, undefined, true))),
-    page.rest > 0
-      ? h(
-          'div',
-          { class: 'room-more' },
-          h('span', { class: 'muted small', text: `Showing ${page.items.length} of ${list.length}` }),
-          h('button', {
-            class: 'btn btn-sm',
-            text: `Load more (${page.next})`,
-            attrs: { type: 'button', 'aria-label': `Load ${page.next} more trophies, ${page.rest} not shown yet` },
-            onclick: () => {
-              ui.shown = page.items.length + TROPHY_PAGE;
-              redraw();
-            },
-          }),
-        )
-      : null,
+    'div',
+    { class: 'room-acct warn', attrs: { role: 'status' } },
+    h('span', { class: 'room-state', text: 'Not up to date' }),
+    h('span', { class: 'muted small', text: `The chain could not be read just now. This is the room as it was at ${at}: fish may have been added, removed, or the room taken down since.` }),
+    h('button', { class: 'btn btn-sm', text: 'Try again', attrs: { type: 'button' }, onclick: () => read(address, true) }),
   );
+}
+
+/** The wall of somebody's room: the same gallery its owner sees, with nothing on it that changes the room. */
+function wall(room: PublicRoom, all: Trophy[], mine: boolean): HTMLElement {
+  const text = mine ? 'Your public room is empty. Tap ☆ Save on a fish in your Keepnet and it hangs here.' : 'No trophies hang here right now. Fish that are sold or transferred leave the room.';
+  return gallery({ all, design: room.design, ui, rerender: redraw, label: 'Trophies', empty: h('p', { class: 'empty room-empty', text }), cls: 'ang-room' });
 }
 
 function body(): (HTMLElement | null)[] {
@@ -221,7 +193,7 @@ function body(): (HTMLElement | null)[] {
   const answer = loaded.for === address ? loaded.answer : null;
   if (!answer) return [nav(), h('section', { class: 'card ang-notice', attrs: { 'aria-busy': 'true' } }, h('h1', { text: accountName(address) }), h('p', { class: 'muted', text: 'Opening the Trophy Room…' }))];
   const mine = state.wallet?.address.toLowerCase() === address;
-  const manage = h('a', { class: 'btn btn-primary', text: 'Open My Trophy Room', attrs: { href: '#/' }, onclick: manageMine });
+  const manage = h('a', { class: 'btn btn-primary', text: 'Open My Trophy Room', attrs: { href: MY_ROOM } });
   switch (answer.state) {
     case 'unpublished':
       return [
@@ -236,7 +208,7 @@ function body(): (HTMLElement | null)[] {
       return [nav(), notice('The Trophy Room could not be opened', answer.message, h('button', { class: 'btn btn-primary', text: 'Try again', attrs: { type: 'button' }, onclick: () => (ask(address, true), redraw()) }))];
     case 'room': {
       const list = trophies(answer.room);
-      return [nav(), header(address, answer.room, list), gallery(answer.room, list, mine)];
+      return [nav(), header(address, answer.room, list), staleNote(address), wall(answer.room, list, mine)];
     }
   }
 }
@@ -251,7 +223,7 @@ export function initAngler(host: HTMLElement, guest: () => boolean): () => void 
   isGuest = guest;
   redraw = mount(
     host,
-    () => sigOf(location.hash, loaded.for, loaded.answer, ui, copied, state.wallet?.address, isGuest(), nameSig()),
+    () => sigOf(location.hash, loaded.for, loaded.answer, loaded.stale, ui, copied, state.wallet?.address, isGuest(), nameSig()),
     () => body(),
   );
   let open = false;
@@ -261,7 +233,7 @@ export function initAngler(host: HTMLElement, guest: () => boolean): () => void 
     if (!open) return;
     const address = anglerInHash();
     // coming back to a room that was read before: what it was is shown at once, and read again
-    if (address && entered && loaded.for === address && loaded.answer) reread(address, false);
+    if (address && entered && loaded.for === address && loaded.answer) read(address, false);
     else if (address) ask(address);
     redraw();
   };

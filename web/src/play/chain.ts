@@ -13,6 +13,7 @@ import { LOCATIONS, QUALITIES, SPECIALS, SPECIES, TUNING, BLEND_PRIZE, fightTier
 import { achievements } from '../game/progress';
 import { freshSave } from '../game/save';
 import { reconcile, type Prefs } from '../game/favorites';
+import type { StandingsSource } from '../game/standings';
 import { tournamentScore } from '../game/tournament';
 import type { FishInstance, Rarity, Save } from '../game/types';
 import { state } from '../store';
@@ -29,11 +30,6 @@ const lens = { address: deployment?.lens ?? zero, abi: gameLensAbi } as const;
 
 const num = (wei: bigint): number => Number(formatEther(wei));
 
-export interface Standing {
-  address: Address;
-  total: number;
-}
-
 /** Chain facts that do not fit the Save shape. */
 export interface World {
   /**
@@ -44,7 +40,6 @@ export interface World {
   /** What the pending cast's outcome depends on besides the block hash (see game/chainOutcome.ts). */
   rolls: { blendWins: number; xp: bigint; specialsFound: number; dry: number[] };
   week: number;
-  standings: Standing[];
   /** The player's past weeks, newest first. */
   history: { week: number; total: number }[];
   loaded: boolean;
@@ -68,7 +63,6 @@ export const world: World = {
   cast: null,
   rolls: { blendWins: 0, xp: 0n, specialsFound: 0, dry: [] },
   week: 0,
-  standings: [],
   history: [],
   loaded: false,
   blend: null,
@@ -399,16 +393,28 @@ export async function buyPearlOnChain(blendAmount: string): Promise<boolean> {
   }
 }
 
-/** This week's table of real anglers and the player's own past weeks. */
-export async function loadStandings(): Promise<void> {
-  const week = BigInt(Math.floor(Date.now() / (7 * 86_400_000)));
+/** The player's own past weeks, newest first. The week's table of every angler is read by play/board.ts. */
+export async function loadHistory(): Promise<void> {
   const me = state.wallet?.address;
-  const [table, history] = await Promise.all([
-    publicClient.readContract({ ...lens, functionName: 'weekStandings', args: [week, 0n, 200n] }),
-    me ? publicClient.readContract({ ...lens, functionName: 'weekHistory', args: [me, 8n] }) : Promise.resolve(null),
-  ]);
-  world.standings = table[0].map((address, i) => ({ address, total: table[1][i] })).sort((a, b) => b.total - a.total);
+  const history = me ? await publicClient.readContract({ ...lens, functionName: 'weekHistory', args: [me, 8n] }) : null;
+  // the wallet was switched while this was read: the answer is the other account's
+  if (state.wallet?.address !== me) return;
   world.history = history ? history[0].map((w, i) => ({ week: Number(w), total: history[1][i] })).filter((h) => h.total > 0) : [];
+}
+
+/**
+ * A week's anglers as the lens hands them out: a page at a time, in the order of their first catch, unsorted
+ * (game/standings.ts reads them all and ranks them).
+ */
+export function weekSource(week: number): StandingsSource {
+  const id = BigInt(week);
+  return {
+    count: async () => Number(await publicClient.readContract({ ...lens, functionName: 'weekPlayerCount', args: [id] })),
+    async page(offset, limit) {
+      const [anglers, totals] = await publicClient.readContract({ ...lens, functionName: 'weekStandings', args: [id, BigInt(offset), BigInt(limit)] });
+      return anglers.map((address, i) => ({ address, total: totals[i] }));
+    },
+  };
 }
 
 /** Resolves once the chain head is past `target` (the cast's randomness block exists). */

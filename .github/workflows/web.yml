@@ -1,0 +1,44 @@
+name: Web
+
+# The game's client: types, unit tests, the API bundles Vercel serves, and a production build.
+# Nothing here needs a secret, a wallet or the chain: the contract ABIs and addresses the client reads are
+# committed (web/src/generated), and the build falls back to them when contracts/out is not there.
+on:
+  push:
+    branches: [main]
+    paths: ["web/**", ".github/workflows/web.yml"]
+  pull_request:
+    paths: ["web/**", ".github/workflows/web.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.34.5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - name: Install (the lockfile, exactly)
+        run: pnpm install --frozen-lockfile
+      - name: Types
+        run: pnpm typecheck
+      - name: Unit tests, and the API bundles match their sources
+        run: pnpm test
+      - name: Production build
+        run: pnpm build

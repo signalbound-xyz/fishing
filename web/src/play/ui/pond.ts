@@ -1151,7 +1151,7 @@ function showCatch(l: Landing, fightLine: string | null = null): void {
     keepEl.replaceChildren(
       ...[
         notable && !isSaved ? h('div', { class: 'note', text: 'A catch worth keeping? Save it: it hangs in your Trophy Room and no Sell button will take it.' }) : null,
-        isSaved ? h('div', { class: 'note saved-mark', text: '★ Saved to your Trophy Room · protected from selling' }) : null,
+        isSaved ? h('div', { class: 'note saved-mark' }, '★ Saved to your Trophy Room · protected from selling · ', h('a', { class: 'link', text: 'Open my Trophy Room →', attrs: { href: '#/room' } })) : null,
       ].filter((x) => x !== null),
     );
     actionsEl.replaceChildren(

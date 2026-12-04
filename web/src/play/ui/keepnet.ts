@@ -12,7 +12,6 @@ import { dropdown } from '../../ui/dropdown';
 import { toast } from '../../ui/toast';
 import { fishArt } from '../fishSprite';
 import { ops } from '../ops';
-import { showRoom } from './trophyRoom';
 import { getSave, rev } from '../state';
 import { ago, pearl, qualityTag, rarityTag } from './fmt';
 
@@ -135,7 +134,8 @@ function render(rerender: () => void): HTMLElement[] {
     h('span', { class: 'save-hint-star', attrs: { 'aria-hidden': 'true' }, text: '★' }),
     h('span', null, 'Save your favorite catches to protect them from selling.', savedCount ? ` ${savedCount} in your Trophy Room: Sell all skips ${savedCount === 1 ? 'it' : 'them'}.` : ' Tap ☆ Save on a fish and it hangs in your Trophy Room.'),
     h('div', { class: 'spacer' }),
-    h('button', { class: 'link', text: savedCount ? `My Trophy Room (${savedCount}) →` : 'My Trophy Room →', attrs: { type: 'button' }, onclick: showRoom }),
+    // the room is a page of its own: one link to it, with what is in it
+    h('a', { class: 'link', text: savedCount ? `My Trophy Room · ${savedCount} ${savedCount === 1 ? 'trophy' : 'trophies'} →` : 'My Trophy Room →', attrs: { href: '#/room' } }),
   );
 
   const grid = h(

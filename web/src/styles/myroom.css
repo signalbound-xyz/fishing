@@ -1,0 +1,726 @@
+/* The five destinations of the header on a narrow screen, My Room (the shared header and its two pages), the
+   leaderboard, and the folded sections of My Stats. The frames of a room keep their rules in style.css and
+   room.css; the tiles and rows of the stats keep theirs in stats.css. */
+
+/* ------------------------------------------------------------------ top navigation: one row at any width */
+.topnav .nav-short {
+  display: none;
+}
+/* five destinations beside the brand, the tools and the player's numbers: where the header is tight the long name
+   gives way to its short one and the links stand closer, so a laptop keeps the header on one line */
+@media (max-width: 1400px) {
+  .topnav {
+    gap: 2px;
+    margin-left: 0;
+  }
+  .topnav a {
+    padding-left: 9px;
+    padding-right: 9px;
+  }
+  .topnav .nav-long {
+    display: none;
+  }
+  .topnav .nav-short {
+    display: inline;
+  }
+}
+@media (max-width: 720px) {
+  /* five equal cells under the brand: every page one tap away, nothing behind a menu */
+  .topnav {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    background: var(--bg-deep);
+    box-shadow: inset 0 0 0 1px var(--line-soft);
+  }
+  .topnav a {
+    padding: 11px 2px 10px;
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+@media (max-width: 360px) {
+  .topnav a {
+    font-size: 12px;
+    letter-spacing: 0;
+  }
+}
+
+/* ------------------------------------------------------------------ pages */
+.myroom,
+.ranks,
+.lost {
+  width: 100%;
+  margin: 0 auto;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+/* the room is a gallery: it takes the width the pond takes */
+.myroom {
+  max-width: 1440px;
+}
+.ranks {
+  max-width: 980px;
+}
+.lost {
+  max-width: 720px;
+}
+.lost a.btn,
+.room-start a.btn,
+.pf-best a.btn,
+.rk-me a.btn,
+.me-share a.btn {
+  text-decoration: none;
+}
+
+/* ------------------------------------------------------------------ the header both pages of My Room share */
+.me-head {
+  display: flex;
+  align-items: center;
+  gap: 12px 20px;
+  flex-wrap: wrap;
+  padding: 14px 18px;
+  background: var(--panel);
+  box-shadow: var(--px-border);
+}
+.me-who {
+  display: flex;
+  align-items: baseline;
+  gap: 6px 12px;
+  flex-wrap: wrap;
+  flex: 1 1 320px;
+  min-width: 0;
+}
+.me-name {
+  margin: 0;
+  font: 600 26px/1.15 var(--font-body);
+  letter-spacing: -0.015em;
+  overflow-wrap: anywhere;
+}
+.me-addr {
+  font: 500 13px/1 var(--font-body);
+}
+.me-facts {
+  display: flex;
+  align-items: center;
+  gap: 6px 8px;
+  flex-wrap: wrap;
+  flex-basis: 100%;
+}
+.me-room {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 7px 3px;
+  font: 400 11px/1 var(--font-px);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-2);
+  background: var(--bg-deep);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.me-room .k {
+  color: var(--muted);
+}
+.me-room.public {
+  color: var(--accent-hi);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.me-room.warn {
+  color: var(--danger-hi);
+  box-shadow: inset 0 0 0 1px var(--danger-line);
+}
+.me-share {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.me-tabs {
+  display: flex;
+  gap: 4px;
+  box-shadow: inset 0 -2px 0 var(--line);
+}
+.me-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px 9px;
+  font: 600 14px/1 var(--font-body);
+  color: var(--muted);
+  text-decoration: none;
+}
+.me-tab:hover {
+  color: var(--text);
+  background: var(--panel-2);
+}
+.me-tab.active {
+  color: var(--accent-hi);
+  background: var(--panel);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+.me-tab:focus-visible,
+.pf-fold-head:focus-visible,
+.pf-mini:focus-visible,
+.room-settings-head:focus-visible,
+.rk-room-link:focus-visible {
+  outline: 2px solid var(--accent-hi);
+  outline-offset: -2px;
+}
+
+/* ------------------------------------------------------------------ the owner's room: what it is, then the wall */
+.room-top {
+  display: grid;
+  gap: 8px;
+}
+.room-title {
+  display: flex;
+  align-items: baseline;
+  gap: 4px 12px;
+  flex-wrap: wrap;
+}
+.room-title h2 {
+  margin: 0;
+  font: 600 20px/1.2 var(--font-body);
+  letter-spacing: -0.01em;
+}
+.room-count {
+  font: 400 12px/1 var(--font-px);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--accent-hi);
+}
+.room-about {
+  flex: 0 1 560px;
+  text-align: right;
+}
+.room-settings {
+  background: var(--panel-2);
+  box-shadow: inset 0 0 0 1px var(--line-soft);
+}
+.room-settings-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 9px 10px 8px;
+  border: 0;
+  border-radius: 0;
+  font: 600 13px/1 var(--font-body);
+  text-align: left;
+  color: var(--text-2);
+  background: none;
+  cursor: pointer;
+}
+.room-settings-head:hover {
+  color: var(--text);
+}
+.room-settings.open .dd-caret,
+.pf-fold.open .pf-fold-head .dd-caret {
+  transform: translateY(-1px) scaleY(-1);
+}
+.room-settings-now {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  font-weight: 500;
+  color: var(--muted);
+}
+.room-settings-now .room-swatch {
+  width: 18px;
+  height: 14px;
+}
+.room-settings-body {
+  display: grid;
+  gap: 8px;
+  padding: 2px 10px 10px;
+}
+.room-settings-body p {
+  margin: 0;
+}
+/* the wall of the page: wider frames than a side panel could give, and room between them */
+.room-wall {
+  gap: 12px;
+}
+.room-wall .room-grid,
+.ang-room .room-grid {
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  gap: 22px 18px;
+  padding: 22px 18px 20px;
+}
+.room-start {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 48px 18px;
+  text-align: center;
+}
+.room-start h3 {
+  margin: 0;
+  font: 600 20px/1.25 var(--font-body);
+  letter-spacing: -0.01em;
+}
+.room-start p {
+  max-width: 54ch;
+}
+
+/* ------------------------------------------------------------------ my stats: the summary */
+.pf-top {
+  gap: 10px;
+}
+.pf-primes {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.pf-prime {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 12px 14px;
+  background: var(--bg-deep);
+  box-shadow: inset 0 0 0 1px var(--line-soft);
+}
+.pf-prime .k,
+.pf-mini .k {
+  font: 600 11px/1 var(--font-body);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.pf-prime .v {
+  font: 700 28px/1.05 var(--font-px);
+  color: var(--accent-hi);
+  font-variant-numeric: tabular-nums;
+  text-shadow: 2px 2px 0 var(--title-shadow);
+}
+.pf-prime .d,
+.pf-mini .d {
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--muted);
+}
+.pf-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: 14px;
+}
+.pf-best-body {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.pf-best-art {
+  flex: none;
+  width: 132px;
+  height: 92px;
+  background: var(--bg-deep);
+  box-shadow: inset 0 0 0 2px var(--line);
+}
+.pf-best.r3 .pf-best-art {
+  box-shadow: inset 0 0 0 2px var(--r3);
+}
+.pf-best.r4 .pf-best-art {
+  box-shadow: inset 0 0 0 2px var(--r4);
+}
+.pf-best.r5 .pf-best-art {
+  box-shadow: inset 0 0 0 2px var(--r5);
+}
+.pf-best-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.pf-best-weight {
+  font: 700 26px/1 var(--font-px);
+  color: var(--r4);
+  text-shadow: 2px 2px 0 var(--title-shadow);
+}
+.pf-best-name {
+  font: 600 16px/1.25 var(--font-body);
+}
+.pf-best.none {
+  align-items: flex-start;
+}
+.pf-minis {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.pf-mini {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  padding: 9px 11px;
+  border: 0;
+  border-radius: 0;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  background: var(--bg-deep);
+  box-shadow: inset 0 0 0 1px var(--line-soft);
+}
+button.pf-mini {
+  cursor: pointer;
+}
+button.pf-mini:hover {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.pf-mini .v {
+  font: 700 19px/1.1 var(--font-px);
+  color: var(--accent-hi);
+  font-variant-numeric: tabular-nums;
+}
+.pf-mini.ready .d {
+  color: var(--r4);
+}
+.pf-mini-pair .v {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.pf-mini-pair .r4 {
+  color: var(--r4);
+}
+.pf-mini-pair .r5 {
+  color: var(--r5);
+}
+.pf-mini-pair .sep {
+  color: var(--muted);
+}
+
+/* ------------------------------------------------------------------ my stats: the folded sections */
+.pf-fold {
+  padding: 0;
+}
+.pf-fold-h {
+  margin: 0;
+  font: inherit;
+}
+.pf-fold-head {
+  display: flex;
+  align-items: center;
+  gap: 4px 10px;
+  flex-wrap: wrap;
+  width: 100%;
+  padding: 14px 16px 13px;
+  border: 0;
+  border-radius: 0;
+  font: inherit;
+  text-align: left;
+  color: var(--text);
+  background: none;
+  cursor: pointer;
+}
+.pf-fold-head:hover {
+  background: var(--panel-2);
+}
+.pf-fold-title {
+  font: 600 15px/1.2 var(--font-body);
+}
+.pf-fold-sum {
+  margin-left: auto;
+  font-size: 12.5px;
+  line-height: 1.3;
+  color: var(--muted);
+  text-align: right;
+}
+.pf-fold-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 2px 16px 16px;
+}
+.pf-fold-body h4,
+.pf-fold-body p {
+  margin: 0;
+}
+.pf-fold-body h4 {
+  margin-top: 4px;
+  font: 600 11px/1 var(--font-body);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.pf-facts-wide {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding-top: 0;
+  border-top: 0;
+}
+a.pf-link {
+  text-decoration: none;
+}
+.pf-next {
+  display: grid;
+  gap: 6px;
+}
+.pf-next-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 150px 52px;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  background: var(--bg-deep);
+  box-shadow: inset 0 0 0 1px var(--line-soft);
+}
+.pf-next-name {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.pf-next-name b {
+  font: 600 13px/1.25 var(--font-body);
+}
+.pf-next-n {
+  font: 400 12px/1 var(--font-px);
+  text-align: right;
+  color: var(--text-2);
+}
+.pf-week-now {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.pf-week-count {
+  display: flex;
+  align-items: center;
+  gap: 6px 10px;
+  flex-wrap: wrap;
+}
+
+/* ------------------------------------------------------------------ the leaderboard */
+.rk-head {
+  display: grid;
+  gap: 8px;
+  padding: 14px 18px;
+}
+.rk-head p {
+  margin: 0;
+}
+.rk-title {
+  display: flex;
+  align-items: center;
+  gap: 6px 12px;
+  flex-wrap: wrap;
+}
+.rk-title h1 {
+  margin: 0;
+  font: 600 26px/1.15 var(--font-body);
+  letter-spacing: -0.015em;
+}
+.rk-period {
+  font: 500 13px/1.3 var(--font-body);
+  color: var(--text-2);
+}
+.rk-reset {
+  color: var(--accent-hi);
+}
+.rk-about button.link {
+  padding: 0;
+  border: 0;
+  font: inherit;
+  background: none;
+  cursor: pointer;
+}
+.rk-me {
+  display: flex;
+  align-items: center;
+  gap: 10px 26px;
+  flex-wrap: wrap;
+  padding: 12px 18px;
+  background: color-mix(in srgb, var(--accent) 9%, var(--panel));
+}
+.rk-me p {
+  margin: 0;
+  flex: 1 1 240px;
+}
+.rk-me-rank,
+.rk-me-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.rk-me .k {
+  font: 600 11px/1 var(--font-body);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.rk-me .v {
+  font: 700 19px/1.1 var(--font-px);
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.rk-me-rank .v {
+  font-size: 26px;
+  color: var(--accent-hi);
+  text-shadow: 2px 2px 0 var(--title-shadow);
+}
+.rk-me-of {
+  align-self: flex-end;
+  margin-left: -16px;
+  padding-bottom: 3px;
+}
+.rk-board {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px 16px;
+}
+.rk-board p {
+  margin: 0;
+}
+.rk-table td.rk-rank {
+  width: 44px;
+}
+/* below the three medals a place is still a number to read, in every time of day */
+.rk-table tbody tr:nth-child(n + 4) td.rk-rank {
+  color: var(--muted);
+}
+.rk-table th:nth-child(3),
+.rk-table td.rk-score {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.rk-table td.rk-score {
+  font: 400 13px/1 var(--font-px);
+  color: var(--text);
+}
+.rk-table th:last-child,
+.rk-table td.rk-room {
+  text-align: right;
+  white-space: nowrap;
+}
+.rk-table td.rk-who {
+  overflow-wrap: anywhere;
+}
+.rk-room-link {
+  font: 600 12px/1 var(--font-body);
+  color: var(--accent-hi);
+  text-decoration: none;
+}
+.rk-room-link:hover {
+  text-decoration: underline;
+}
+.rk-table tr.rk-gap td {
+  padding: 2px 10px;
+  text-align: center;
+  color: var(--muted);
+  background: none;
+}
+.rk-more {
+  justify-content: space-between;
+}
+
+/* ------------------------------------------------------------------ narrower */
+@media (max-width: 900px) {
+  .pf-pair {
+    grid-template-columns: 1fr;
+  }
+  .room-about {
+    flex-basis: 100%;
+    text-align: left;
+  }
+}
+@media (max-width: 720px) {
+  .myroom,
+  .ranks,
+  .lost {
+    padding: 12px;
+    gap: 12px;
+  }
+  .me-head {
+    padding: 12px;
+  }
+  .me-name {
+    font-size: 21px;
+  }
+  .me-tabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .me-tab {
+    justify-content: center;
+    padding: 12px 8px 11px;
+  }
+  .pf-primes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .pf-prime {
+    padding: 10px 11px;
+  }
+  .pf-prime .v {
+    font-size: 23px;
+  }
+  .pf-best-art {
+    width: 104px;
+    height: 76px;
+  }
+  .pf-fold-head {
+    padding: 13px 12px 12px;
+  }
+  .pf-fold-sum {
+    flex-basis: 100%;
+    margin-left: 14px;
+    text-align: left;
+  }
+  .pf-fold-body {
+    padding: 2px 12px 12px;
+  }
+  .pf-facts-wide {
+    grid-template-columns: 1fr;
+  }
+  .pf-next-row {
+    grid-template-columns: minmax(0, 1fr) 46px;
+  }
+  .pf-next-row .segbar {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  /* two frames across a phone, as before: the wide wall's sizes are for a wide wall */
+  .room-wall .room-grid,
+  .ang-room .room-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px 12px;
+    padding: 18px 10px 12px;
+  }
+  .room-start {
+    padding: 34px 12px;
+  }
+  .rk-head,
+  .rk-board {
+    padding: 12px;
+  }
+  .rk-title h1 {
+    font-size: 21px;
+  }
+  .rk-me {
+    padding: 12px;
+    gap: 10px 20px;
+  }
+  /* the room link becomes an arrow beside the name: four columns do not fit a phone */
+  .rk-table th:last-child,
+  .rk-table td.rk-room {
+    width: 1%;
+  }
+  .rk-table th,
+  .rk-table td {
+    padding: 9px 6px;
+  }
+}
+/* a very narrow phone: one frame across, so a name and its rarity are never cut */
+@media (max-width: 330px) {
+  .room-wall .room-grid,
+  .ang-room .room-grid {
+    grid-template-columns: 1fr;
+  }
+}

@@ -1,7 +1,7 @@
 /**
- * Header: level, PEARL, energy and the Fluent Connect sign-in. BLEND is not shown here: it is not spent at the
- * water, and its balance is on the Tackle page, where it buys PEARL. The lifetime numbers (catches and the rest)
- * are on the Stats page (ui/profile.ts).
+ * Header: the five destinations of the game (play/routes.ts), level, PEARL, energy and the Fluent Connect sign-in.
+ * BLEND is not shown here: it is not spent at the water, and its balance is on the Tackle page, where it buys
+ * PEARL. The lifetime numbers (catches and the rest) are in My Room, under My Stats (ui/profile.ts).
  */
 import { energyCountdown, energyNow, refillPrice } from '../../game/actions';
 import { TUNING } from '../../game/content';
@@ -13,6 +13,7 @@ import { accountName, nameSig } from './accountLink';
 import { confirmDialog } from '../../ui/confirm';
 import { fluentButton, type HeaderHandlers } from '../../ui/header';
 import { CHAIN, ops, playerRead } from '../ops';
+import { NAV, parseRoute } from '../routes';
 import { getSave, rev } from '../state';
 import { pearl } from './fmt';
 import { levelShow } from './levelup';
@@ -180,9 +181,16 @@ function render(on: HeaderHandlers): HTMLElement[] {
   const s = getSave();
   const now = Date.now();
   const wait = loading(now);
-  const page = location.hash === '#/tackle' ? 'tackle' : location.hash === '#/hunt' ? 'hunt' : location.hash === '#/cup' ? 'cup' : location.hash === '#/profile' ? 'profile' : location.hash === '#/stats' ? 'debug' : location.hash.startsWith('#/angler/') ? 'angler' : 'pond';
-  const link = (id: string, text: string, href: string): HTMLElement =>
-    h('a', { class: page === id ? 'active' : '', text, attrs: { href, ...(page === id ? { 'aria-current': 'page' } : {}) } });
+  // My Room stays lit on both of its pages; a page outside the five (a public room, the tournaments) lights none
+  const lit = parseRoute(location.hash).nav;
+  const links = NAV.map((n) =>
+    h(
+      'a',
+      { class: lit === n.id ? 'active' : '', attrs: { href: n.href, 'data-nav': n.id, ...(n.short ? { 'aria-label': n.label } : {}), ...(lit === n.id ? { 'aria-current': 'page' } : {}) } },
+      // a long name has a short one for a narrow header: one of the two is shown (style.css)
+      n.short ? [h('span', { class: 'nav-long', text: n.label }), h('span', { class: 'nav-short', text: n.short })] : n.label,
+    ),
+  );
   const level = levelOf(s.xp);
   const from = xpForLevel(level);
   const to = xpForLevel(level + 1);
@@ -203,7 +211,7 @@ function render(on: HeaderHandlers): HTMLElement[] {
       h('span', { class: 'logo' }, icon('bobber')),
       h('span', { class: 'wordmark' }, h('span', { class: 'wm-top', text: 'Onchain' }), h('span', { class: 'wm-main', text: 'Fishing' })),
     ),
-    h('nav', { class: 'topnav', attrs: { 'aria-label': 'Pages' } }, link('pond', 'Pond', '#/'), link('hunt', 'Season Hunt', '#/hunt'), link('tackle', 'Tackle', '#/tackle'), link('profile', 'Stats', '#/profile')),
+    h('nav', { class: 'topnav', attrs: { 'aria-label': 'Pages' } }, links),
     // the light and the sound of the game, side by side
     h('div', { class: 'header-tools' }, timeSwitch(), soundControl('header')),
   ];

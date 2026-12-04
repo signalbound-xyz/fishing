@@ -13,6 +13,11 @@
  * **Nothing is lost.** A change is told as what was done ("saved these, removed those"), so two devices never
  * overwrite each other, and this browser's list is replaced only by what the chain really holds, with the changes
  * still waiting here on top. A transaction that was refused or failed leaves them waiting.
+ *
+ * **A chain that does not answer says nothing.** A read that fails on a device that has never kept the room
+ * onchain is not "this account has no room": it is not known (`unread`), and the page offers to try again. And a
+ * room has a limit (`MAX_SAVED`): a star given beyond it stays in this browser, still protecting its fish from
+ * selling, and is counted as not fitting (`over`) rather than dropped or shown as saved onchain.
  */
 import { MAX_BATCH, MAX_SAVED, applyOps, designsFor, isDesign, type OnchainRoom, type RoomDesign, type RoomProgress } from '../game/room';
 import type { KV } from './prefs';
@@ -22,6 +27,8 @@ export type SyncStatus =
   | 'unavailable'
   /** The player has not chosen to keep the room onchain: it is this browser's. */
   | 'local'
+  /** The chain could not be read, and this browser has never kept the room onchain: whether the account has one is not known. */
+  | 'unread'
   /** The chain is being read, or a transaction is on its way. */
   | 'syncing'
   /** The room is the account's, and the chain was read. `pending` says how much of it is still to be sent. */
@@ -34,8 +41,12 @@ export interface RoomView {
   status: SyncStatus;
   /** Is the room kept onchain (by this browser's choice, or because the account already has one)? */
   linked: boolean;
-  /** Changes made here that are not onchain yet. */
+  /** Changes made here that are not onchain yet, the stars that do not fit (`over`) among them. */
   pending: number;
+  /** Stars given here that the onchain room has no place for: they stay in this browser until one is free. */
+  over: number;
+  /** Fish in the account's onchain list, of the `MAX_SAVED` it can keep. */
+  onchain: number;
   error?: string;
   published: boolean;
   design: RoomDesign;
@@ -77,17 +88,36 @@ interface Kept {
 const strings = (x: unknown): string[] => (Array.isArray(x) ? x.filter((v): v is string => typeof v === 'string') : []);
 const words = (e: unknown): string => (e instanceof Error && e.message ? e.message : 'the transaction did not go through');
 const READ_FAILED = 'The chain could not be read. Your Trophy Room is safe; try again in a moment.';
+const UNREAD = 'The chain could not be read, so it is not known yet whether this account keeps a Trophy Room onchain. The fish you saved in this browser are safe.';
+
+/**
+ * What a room's next transaction would carry: the stars that fit, what leaves, and the stars that do not fit
+ * (`over`). Fish that left the account still take a place in the contract's list; they go out with whatever is
+ * sent, so their places count as free.
+ */
+export function planRoom(room: OnchainRoom, add: readonly string[], remove: readonly string[]): { add: string[]; remove: string[]; unwanted: string[]; over: string[] } {
+  const on = new Set(room.saved);
+  const held = new Set(room.held);
+  const wanted = add.filter((id) => !on.has(id));
+  const unwanted = remove.filter((id) => on.has(id));
+  const stale = room.saved.filter((id) => !held.has(id));
+  const out = [...new Set([...unwanted, ...stale])];
+  const free = Math.max(0, MAX_SAVED - (room.saved.length - out.length));
+  return { add: wanted.slice(0, free), remove: out, unwanted, over: wanted.slice(free) };
+}
 /** How long a star waits for the next one before it is sent. */
 const BURST_MS = 1_200;
 
 export function createRoomSync(deps: SyncDeps) {
-  const fresh = (address: string | null): RoomView => ({ address, status: 'local', linked: false, pending: 0, published: false, design: 'wood', busy: false });
+  const fresh = (address: string | null): RoomView => ({ address, status: 'local', linked: false, pending: 0, over: 0, onchain: 0, published: false, design: 'wood', busy: false });
   let view: RoomView = fresh(null);
   /** The room of the account on screen, as the chain last answered. */
   let chain: OnchainRoom | null = null;
   /** One conversation with the chain at a time. */
   let working: Promise<void> = Promise.resolve();
   let flushQueued = false;
+  /** How many stars the player was last told do not fit, so the same thing is not said after every change. */
+  let toldOver = 0;
 
   const key = (address: string): string => `onchain-fishing:room-sync:${deps.scope}:${address.toLowerCase()}`;
   function kept(address: string): Kept {
@@ -138,8 +168,17 @@ export function createRoomSync(deps: SyncDeps) {
   function show(address: string): void {
     if (!chain || !still(address)) return;
     const k = kept(address);
+    // a star that does not fit onchain is still a star here: its fish stays protected from selling
     deps.adopt(address, applyOps(chain.held, k.add, k.remove));
-    set({ status: 'synced', linked: true, pending: waiting(k), published: chain.published, design: k.design ?? chain.design, error: undefined });
+    const over = planRoom(chain, k.add, k.remove).over.length;
+    set({ status: 'synced', linked: true, pending: waiting(k), over, onchain: chain.saved.length, published: chain.published, design: k.design ?? chain.design, error: undefined });
+    if (over && over !== toldOver) {
+      deps.tell(
+        `An onchain Trophy Room keeps ${MAX_SAVED} fish. ${over === 1 ? 'One saved fish does' : `${over} saved fish do`} not fit: ${over === 1 ? 'it stays' : 'they stay'} saved in this browser, protected from selling, but ${over === 1 ? 'is' : 'are'} not in your onchain room. Remove a trophy to make room.`,
+        'info',
+      );
+    }
+    toldOver = over;
   }
 
   /** Sends what this browser did and takes the chain's list back. Resolves to whether the room is in step. */
@@ -148,28 +187,22 @@ export function createRoomSync(deps: SyncDeps) {
     set({ status: 'syncing', error: undefined });
     if (!(await read(address)) || !chain) return false;
     const before = kept(address);
-    const on = new Set(chain.saved);
-    const held = new Set(chain.held);
-    const wanted = before.add.filter((id) => !on.has(id));
-    const unwanted = before.remove.filter((id) => on.has(id));
+    const p = planRoom(chain, before.add, before.remove);
+    const { add, remove } = p;
     const design = before.design && before.design !== chain.design ? before.design : undefined;
     const settle = (): void => {
       const now = kept(address);
-      const sentAdd = new Set(before.add);
+      // a star that did not fit was not sent: it keeps waiting here for a free place
+      const held = new Set(p.over);
+      const sentAdd = new Set(before.add.filter((id) => !held.has(id)));
       const sentRemove = new Set(before.remove);
       keep(address, { linked: true, add: now.add.filter((id) => !sentAdd.has(id)), remove: now.remove.filter((id) => !sentRemove.has(id)), ...(now.design && now.design !== before.design ? { design: now.design } : {}) });
     };
-    if (!wanted.length && !unwanted.length && !design) {
+    if (!add.length && !p.unwanted.length && !design) {
       settle();
       show(address);
       return true;
     }
-    // fish that left the account still take a place in the list: they go out with whatever is sent
-    const stale = chain.saved.filter((id) => !held.has(id));
-    const remove = [...new Set([...unwanted, ...stale])];
-    const room = Math.max(0, MAX_SAVED - (chain.saved.length - remove.length));
-    const add = wanted.slice(0, room);
-    const over = wanted.length - add.length;
     // one transaction when it fits; a large room goes over in several, what leaves first
     const calls: RoomCall[][] = [];
     if (add.length <= MAX_BATCH && remove.length <= MAX_BATCH) {
@@ -191,8 +224,8 @@ export function createRoomSync(deps: SyncDeps) {
     const now = new Set(chain.saved);
     const refused = add.filter((id) => !now.has(id)).length;
     if (refused) deps.tell(`${refused === 1 ? 'A saved fish is' : `${refused} saved fish are`} no longer in this account and left the Trophy Room.`, 'info');
-    if (over) deps.tell(`A Trophy Room keeps ${MAX_SAVED} fish. ${over === 1 ? 'One fish was' : `${over} fish were`} not added: remove some first.`, 'info');
-    if (waiting(kept(address))) queueFlush(address);
+    // something was starred or unstarred while this was on its way; the stars that do not fit are not sent again
+    if (waiting(kept(address)) > view.over) queueFlush(address);
     return true;
   }
 
@@ -225,6 +258,26 @@ export function createRoomSync(deps: SyncDeps) {
     }).then(() => done);
   }
 
+  /**
+   * The first look at an account's room. An account that already keeps a room onchain gets it here too; nothing is
+   * sent and nothing is asked. A chain that does not answer leaves a room that was never kept onchain `unread`.
+   */
+  async function open(a: string): Promise<void> {
+    const k = kept(a);
+    if (!(await read(a)) || !chain) {
+      // no answer is not "no room": this account may keep one onchain from another device
+      if (still(a) && view.status === 'error' && !k.linked) set({ status: 'unread', error: UNREAD });
+      return;
+    }
+    if (!k.linked) {
+      if (chain.updatedAt === 0) return set({ status: 'local', error: undefined });
+      // the account keeps its room onchain already (another device did it): what only this browser has waits here
+      const on = new Set(chain.saved);
+      keep(a, { linked: true, add: deps.localSaved(a).filter((id) => !on.has(id)), remove: [] });
+    }
+    show(a);
+  }
+
   return {
     view: (): RoomView => view,
 
@@ -237,30 +290,19 @@ export function createRoomSync(deps: SyncDeps) {
       if (a === view.address) return working;
       view = fresh(a);
       chain = null;
+      toldOver = 0;
       deps.changed();
       if (!a) return working;
       const k = kept(a);
       set({ linked: k.linked, pending: waiting(k), design: k.design ?? 'wood' });
-      return run(async () => {
-        if (!(await read(a)) || !chain) {
-          // a browser that never kept a room onchain has nothing to retry: it is simply local
-          if (still(a) && view.status === 'error' && !k.linked) set({ status: 'local', error: undefined });
-          return;
-        }
-        if (!k.linked) {
-          if (chain.updatedAt === 0) return set({ status: 'local' });
-          // the account keeps its room onchain already (another device did it): what only this browser has waits here
-          const on = new Set(chain.saved);
-          keep(a, { linked: true, add: deps.localSaved(a).filter((id) => !on.has(id)), remove: [] });
-        }
-        show(a);
-      });
+      return run(() => open(a));
     },
 
     /** The player chooses to keep the room onchain: everything saved here is sent, in one transaction if it fits. */
     connect(): Promise<void> {
       const a = view.address;
-      if (!a || view.status === 'syncing' || view.status === 'unavailable') return working;
+      // a room that could not be read yet is read first (`retry`): it may be onchain already
+      if (!a || view.status === 'syncing' || view.status === 'unavailable' || view.status === 'unread') return working;
       return run(async () => {
         const was = kept(a);
         if (!was.linked) keep(a, { ...was, linked: true, add: [...new Set([...deps.localSaved(a), ...was.add])] });
@@ -268,14 +310,18 @@ export function createRoomSync(deps: SyncDeps) {
         // a first save that did not happen leaves the room where it was: in this browser
         if (!ok && !was.linked && still(a) && (!chain || chain.updatedAt === 0)) {
           keep(a, { ...kept(a), linked: false });
-          if (view.status !== 'unavailable') set({ status: 'local', linked: false, pending: 0 });
+          if (view.status !== 'unavailable') set(chain ? { status: 'local', linked: false, pending: 0 } : { status: 'unread', linked: false, pending: 0, error: UNREAD });
         }
       });
     },
 
-    /** Sends what is waiting; tries again after a failure. */
+    /** Sends what is waiting; tries again after a failure. A room that could not be read is read again. */
     retry(): Promise<void> {
       const a = view.address;
+      if (a && view.status === 'unread') {
+        set({ status: 'syncing', error: undefined });
+        return run(() => open(a));
+      }
       if (!a || !view.linked) return working;
       return run(async () => void (await flush(a)));
     },
@@ -283,6 +329,12 @@ export function createRoomSync(deps: SyncDeps) {
     /** Reads the room again, quietly: what another device did shows up here. Sends nothing. */
     refresh(): Promise<void> {
       const a = view.address;
+      // a room that could not be read is asked for again, as quietly: an answer settles what it is
+      if (a && view.status === 'unread') {
+        return run(async () => {
+          if (still(a) && view.status === 'unread') await open(a);
+        });
+      }
       if (!a || !view.linked || view.status !== 'synced' || view.busy) return working;
       return run(async () => {
         if (still(a) && view.status === 'synced' && (await read(a, true))) show(a);

@@ -1,4 +1,4 @@
-/** Entry of the local game: layout, routing and render wiring. No contracts and no RPC are involved. */
+/** Entry of the game: layout, routing (the rules are in play/routes.ts) and render wiring. */
 import { fluentWallet } from '../clients';
 import { CHAIN_ID, chain, deployment } from '../config';
 import { FLUENT_CONFIGURED, disconnectFluent, mountFluent, openFluentAccount, openFluentConnect, type FluentAccountState } from '../fluent';
@@ -16,13 +16,15 @@ import { initHunt, tickHunt } from './ui/hunt';
 import { dailyBadge, initDaily } from './ui/daily';
 import { initLocalHeader, playerExpected, tickLocalHeader } from './ui/header';
 import { initKeepnet } from './ui/keepnet';
-import { atLanding, initLanding } from './ui/landing';
+import { initLanding } from './ui/landing';
 import { initPond, pondBusy, tickPond } from './ui/pond';
-import { tickRanks } from './ui/ranks';
-import { initProfile } from './ui/profile';
+import { initRanks, tickRanks } from './ui/ranks';
+import { initProfile, wantProfile } from './ui/profile';
+import { initMyRoom } from './ui/myRoom';
+import { NavMemory, TITLES, guardRoute, parseRoute } from './routes';
+import { wantBoard } from './board';
 import { initStats } from './ui/stats';
 import { catalogMismatches, forgetInventory } from './chain';
-import { wantCareer } from './career';
 import { CHAIN, refresh, refreshStandings } from './ops';
 import { initRoomSync, roomSync } from './room';
 import { tickDaily } from './daily';
@@ -43,8 +45,8 @@ const headerEl = h('header', { class: 'header' });
 const sceneEl = h('div', { class: 'scene' });
 const controlsEl = h('div', { class: 'controls card' });
 
-// Three tabs beside the water: what is in the net, what today asks for, and everything collected. The trophies and
-// the special fish are sections of the Collection; the week's log is on the Stats page.
+// Three tabs beside the water: what is in the net, what today asks for, and everything collected. The special fish
+// are a section of the Collection; the Trophy Room, the leaderboard and the player's stats are pages of their own.
 type Tab = 'inv' | 'daily' | 'dex';
 const TABS: [Tab, string][] = [
   ['inv', 'Keepnet'],
@@ -56,8 +58,10 @@ const panels: Record<Tab, HTMLElement> = {
   daily: h('div', { class: 'panel' }),
   dex: h('div', { class: 'panel' }),
 };
-/** Where the names other parts of the page ask for lead, the two former tabs among them. */
-const SECTIONS: Record<string, CollectionView> = { dex: 'species', species: 'species', trophy: 'room', special: 'special', achievements: 'achievements' };
+/** Where the names other parts of the page ask for lead inside the Collection. */
+const SECTIONS: Record<string, CollectionView> = { dex: 'species', species: 'species', special: 'special', achievements: 'achievements' };
+/** What used to be a tab or a section and is a page now: a request for the old place is sent to the new one. */
+const MOVED: Record<string, string> = { trophy: '#/room', room: '#/room', ranks: '#/ranks', leaderboard: '#/ranks', stats: '#/profile', profile: '#/profile' };
 const TAB_KEY = 'onchain-fishing:play-tab';
 let tab: Tab = (() => {
   try {
@@ -81,14 +85,15 @@ function paintDailyTab(): void {
 // since on a phone the tabs sit under the controls.
 window.addEventListener('fishing:open-tab', (e) => {
   const want = (e as CustomEvent<string>).detail;
-  // the week's log moved to the Stats page
-  if (want === 'ranks') {
-    location.hash = '#/profile';
+  if (Object.hasOwn(MOVED, want)) {
+    location.hash = MOVED[want];
     return;
   }
   const section = SECTIONS[want];
   const k: Tab | undefined = section ? 'dex' : TABS.find(([t]) => t === want)?.[0];
   if (!k) return;
+  // asked for from another page: the pond is opened first
+  if (parseRoute(location.hash).page !== 'pond') location.hash = '#/';
   if (section) openCollection(section);
   selectTab(k);
   tabBtns[0].parentElement?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
@@ -114,6 +119,20 @@ const cupEl = h('main', { class: 'layout cup hidden' });
 const huntEl = h('main', { class: 'layout hunt hidden' });
 const statsEl = h('main', { class: 'playstats hidden' });
 const profileEl = h('main', { class: 'profile hidden' });
+const roomEl = h('main', { class: 'myroom hidden' });
+const ranksEl = h('main', { class: 'ranks hidden' });
+/** An address that names no page: said plainly, with the way back. */
+const lostEl = h(
+  'main',
+  { class: 'lost hidden' },
+  h(
+    'section',
+    { class: 'card ang-notice' },
+    h('h1', { text: 'This page does not exist' }),
+    h('p', { class: 'muted', text: 'The address names no page of the game. Check the link you followed, or go back to the water.' }),
+    h('a', { class: 'btn btn-primary', text: 'Back to the pond', attrs: { href: '#/' } }),
+  ),
+);
 const anglerEl = h('main', { class: 'angler hidden' });
 const pondEl = h(
   'main',
@@ -129,20 +148,23 @@ app.append(
   huntEl,
   cupEl,
   tackleEl,
+  ranksEl,
+  roomEl,
   profileEl,
   statsEl,
   anglerEl,
+  lostEl,
   h(
     'footer',
     { class: 'footer' },
     CHAIN ? `${chain.name} (${CHAIN_ID}) · game ${deployment?.game} · every catch is decided and stored onchain` : 'Local game · progress is saved in this browser · no contracts or transactions',
-    // the player's own numbers are on the Stats page (#/profile); this one is the browser's telemetry log, for debugging.
+    // the player's own numbers are on My Stats (#/profile); this one is the browser's telemetry log, for debugging.
     // It is a page of the game, so the front page does not offer it
     h(
       'span',
       { class: 'ft-debug' },
       ' · ',
-      h('a', { text: 'Debug telemetry', title: 'What this browser has recorded about your play, for debugging. Nothing is sent anywhere. Your fishing career is on the Stats page.', attrs: { href: '#/stats' } }),
+      h('a', { text: 'Debug telemetry', title: 'What this browser has recorded about your play, for debugging. Nothing is sent anywhere. Your fishing career is in My Room, under My Stats.', attrs: { href: '#/stats' } }),
     ),
   ),
 );
@@ -160,50 +182,66 @@ const GATED = CHAIN && FLUENT_CONFIGURED;
 let wanted: string | null = null;
 let signingOut = false;
 function guard(): boolean {
-  const player = playerExpected(Date.now());
-  if (atLanding()) {
-    if (!player) return false;
-    history.replaceState(null, '', wanted ?? '#/');
-    wanted = null;
-    return true;
-  }
-  if (!GATED || player || atAngler()) return false;
-  // after an explicit sign-out the next sign-in starts at the pond, not where the last player left off
-  wanted = signingOut ? null : location.hash;
-  signingOut = false;
-  history.replaceState(null, '', location.pathname + location.search);
+  const at = parseRoute(location.hash);
+  const out = guardRoute({ page: at.page, hash: location.hash, gated: !!GATED, player: playerExpected(Date.now()), wanted, signingOut });
+  wanted = out.wanted;
+  if (out.to === null) return false;
+  // leaving a page of the game as a visitor uses up the sign-out, whichever way it went
+  if (at.page !== 'landing') signingOut = false;
+  history.replaceState(null, '', out.to === '' ? location.pathname + location.search : out.to);
   return true;
 }
 
 function route(): void {
   guard();
-  const tackle = location.hash === '#/tackle';
-  const cup = location.hash === '#/cup';
-  const hunt = location.hash === '#/hunt';
-  const stats = location.hash === '#/stats';
-  const profile = location.hash === '#/profile';
-  const angler = atAngler();
+  let at = parseRoute(location.hash);
+  // the same page written another way (a trailing slash, a query): the address bar says it the one way
+  if (at.hash !== location.hash && at.page !== 'unknown' && at.page !== 'landing') {
+    history.replaceState(history.state, '', at.hash);
+    at = parseRoute(location.hash);
+  }
+  const page = at.page;
+  const show = (el: HTMLElement, on: boolean): void => void el.classList.toggle('hidden', !on);
   // entering the site with no page in the address opens the landing; the pond is `#/`
-  const landing = atLanding();
-  landingEl.classList.toggle('hidden', !landing);
-  document.body.classList.toggle('at-landing', landing);
-  pondEl.classList.toggle('hidden', landing || tackle || cup || hunt || stats || profile || angler);
-  anglerEl.classList.toggle('hidden', !angler);
+  show(landingEl, page === 'landing');
+  document.body.classList.toggle('at-landing', page === 'landing');
+  show(pondEl, page === 'pond');
+  show(huntEl, page === 'hunt');
+  show(tackleEl, page === 'tackle');
+  show(ranksEl, page === 'ranks');
+  show(roomEl, page === 'room');
+  show(profileEl, page === 'stats');
+  show(anglerEl, page === 'angler');
+  show(cupEl, page === 'cup');
+  show(statsEl, page === 'debug');
+  show(lostEl, page === 'unknown');
   // the water is heard only at the pond (and only by a player who asked for it)
-  pondAmbience.want(!pondEl.classList.contains('hidden'));
-  statsEl.classList.toggle('hidden', !stats);
-  profileEl.classList.toggle('hidden', !profile);
-  // the history by water is read from the chain only while its page is open
-  wantCareer(profile);
-  cupEl.classList.toggle('hidden', !cup);
-  huntEl.classList.toggle('hidden', !hunt);
-  tackleEl.classList.toggle('hidden', !tackle);
-  document.title = angler ? anglerTitle() : tackle ? 'Tackle · Onchain Fishing' : hunt ? 'Season Hunt · Onchain Fishing' : cup ? 'Legacy tournaments · Onchain Fishing' : profile ? 'My Stats · Onchain Fishing' : stats ? 'Debug telemetry · Onchain Fishing' : 'Onchain Fishing';
+  pondAmbience.want(page === 'pond');
+  // what is read from the chain only while its page is open: the history by water, and the week's table
+  wantProfile(page === 'stats');
+  wantBoard(page === 'ranks');
+  document.title = page === 'angler' ? anglerTitle() : TITLES[page];
   emit();
 }
+
+/**
+ * Every entry of the browser's history remembers how far it was scrolled (play/routes.ts): a new page opens at its
+ * top, and Back returns to where the page was left, so a visit to an angler's room from the leaderboard ends on
+ * the row it began from.
+ */
+const places = new NavMemory();
+// the browser's own memory of this would move the page before `hashchange` says which page it is
+if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+function arrive(leftAt: number, scroll = true): void {
+  const at = places.enter(history.state, leftAt);
+  if (at.fresh) history.replaceState({ nav: at.seq }, '');
+  // the page is drawn after this task (store.emit): it is scrolled once it has its height
+  if (scroll) queueMicrotask(() => window.scrollTo(0, at.scroll));
+}
 window.addEventListener('hashchange', () => {
+  const leftAt = window.scrollY;
   route();
-  window.scrollTo(0, 0);
+  arrive(leftAt);
 });
 
 // Space sets the hook and reels. It never scrolls the page as well (ui/keys.ts), on any page of the game: a
@@ -278,6 +316,8 @@ const renders = [
   initHunt(huntEl),
   initCup(cupEl),
   initStats(statsEl),
+  initRanks(ranksEl),
+  initMyRoom(roomEl),
   initProfile(profileEl),
   initAngler(anglerEl, visiting),
 ];
@@ -285,7 +325,7 @@ subscribe(() => {
   // the sign-in can finish while the front page is open, and a player can sign out on any page
   if (guard()) {
     route();
-    window.scrollTo(0, 0);
+    arrive(0);
   }
   renders.forEach((r) => r());
   // the player's own name can arrive after their room was opened
@@ -293,6 +333,8 @@ subscribe(() => {
   hearHuntWins();
 });
 route();
+// the entry the site was opened on: it opens at its top
+arrive(0, false);
 setInterval(() => {
   // a new UTC day: the local game turns the page itself, on the contracts the player's state is read again
   if (tickDaily()) void refresh();

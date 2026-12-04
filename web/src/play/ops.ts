@@ -11,9 +11,10 @@ import { achievements } from '../game/progress';
 import type { Save } from '../game/types';
 import { emit, state } from '../store';
 import { LURES, RODS } from '../tackle/catalog';
-import { buyPearlOnChain, inventoryReadFor, loadChainSave, loadStandings, rememberCollection, rememberLocation, tx, type GameCall } from './chain';
+import { buyPearlOnChain, inventoryReadFor, loadChainSave, loadHistory, rememberCollection, rememberLocation, tx, type GameCall } from './chain';
 import { toast } from '../ui/toast';
 import { trophyIds } from './hunt';
+import { refreshBoard } from './board';
 import { syncMyCareer } from './career';
 import { syncDaily } from './daily';
 import { claimRewardOnChain, syncReward } from './dailyReward';
@@ -27,6 +28,14 @@ let refreshing: Promise<void> | null = null;
 let readFor: string | null = null;
 /** False between the sign-in and the first read of that account's state: what is on screen is still an empty save. */
 export const playerRead = (): boolean => !CHAIN || !state.wallet || readFor === state.wallet.address;
+/** The account whose state the chain has really answered with, at least once. */
+let readOk: string | null = null;
+/**
+ * Are the numbers on screen the player's own? False on the contracts while nobody is signed in, and while the
+ * account's state has never been read (its first read failed): what the save holds then is an empty one, and a
+ * page that shows lifetime numbers says "could not be read", never a row of zeros.
+ */
+export const playerVerified = (): boolean => !CHAIN || (!!state.wallet && readOk === state.wallet.address);
 
 /** Re-reads the player's state from the contracts (chain mode only). Concurrent calls share one read. */
 export function refresh(): Promise<void> {
@@ -36,6 +45,7 @@ export function refresh(): Promise<void> {
     try {
       const s = await loadChainSave();
       readFor = who;
+      if (s) readOk = who;
       if (s) replaceSave(s);
       // the day's challenges are read from the chain's events, after the state they are compared with
       if (s && who) void syncDaily(who, profileOf(s));
@@ -54,13 +64,15 @@ export function refresh(): Promise<void> {
   return refreshing;
 }
 
+/** The player's past weeks, and the week's table if its page is open (play/board.ts). */
 export async function refreshStandings(): Promise<void> {
   if (!CHAIN) return;
+  void refreshBoard();
   try {
-    await loadStandings();
+    await loadHistory();
     emit();
   } catch (e) {
-    console.warn('standings failed', e);
+    console.warn('week history failed', e);
   }
 }
 

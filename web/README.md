@@ -70,17 +70,18 @@ buy tackle → rarer fish, new waters.
   level 12 (`purchase` on the location in `game/content.ts`, `buyLocation` in `game/actions.ts`). The level alone
   opens nothing, the special fish still opens its water for free at any level, and buying grants neither the fish
   nor its bonus. The contracts have no such purchase yet, so on the contracts the offer is not shown.
-- **The week's log**: the ten best catches of the week, under Stats ("Weekly fishing log"). Weeks roll over
-  Thursday 00:00 UTC, the same as the contract's `currentWeek()`. It is community statistics and history, not a
-  competition: nothing is won and no table of prizes is shown. In the local game the other anglers are generated
-  and labelled DEMO.
-- **Three tabs beside the water**: Keepnet, Daily, Collection. The Collection has four sections behind one row of
-  chips: Species (the encyclopedia, a folding block per water, with its mastery), Trophy Room, Special Fish and
-  Achievements. Nothing was removed when the Trophies and Ranks tabs went: the room and the special fish are
-  sections of the Collection, the achievements are its fourth section, and the week's log is on the Stats page.
-  Other parts of the page still ask for a place by name (`fishing:open-tab` with `inv`, `daily`, `dex`, `trophy`,
-  `special`, `achievements` or `ranks`), and the old names lead to where their content lives now
-  (`play/app.ts`).
+- **The week**: a weekly score is the sum of an angler's ten best catches of the week. Weeks roll over Thursday
+  00:00 UTC, the same as the contract's `currentWeek()`. The table of all anglers is the **Leaderboard**
+  (`#/ranks`, below); the player's own week (their counted catches and past weeks) is a folded section of My
+  Stats. It is recognition and history, not a prize competition: nothing is won and no prizes are shown. Season
+  Hunt is the game's only competition with prizes. In the local game the other anglers are generated and labelled
+  DEMO.
+- **Three tabs beside the water**: Keepnet, Daily, Collection. The Collection has three sections behind one row of
+  chips: Species (the encyclopedia, a folding block per water, with its mastery), Special Fish and Achievements.
+  The Trophy Room is a page of its own (`#/room`); the Keepnet links to it with the number of trophies. Other
+  parts of the page still ask for a place by name (`fishing:open-tab` with `inv`, `daily`, `dex`, `special` or
+  `achievements`), and the names of what moved (`trophy`, `room`, `ranks`, `leaderboard`, `stats`, `profile`)
+  lead to the page their content lives on now (`MOVED` in `play/app.ts`).
 - **First-time hints** (`play/coach.ts`): one short line at the moment it is useful. Beside the controls, one at
   a time: choose a water, check the rod and lure, cast. Over the water: press Hook! when the float dips. In the
   reel panel, in place of its rule: hold to reel, keep the needle in the green, too much tension or a slack line
@@ -98,10 +99,11 @@ buy tackle → rarer fish, new waters.
   Deferred until that is designed.
 - **Saved fish and the Trophy Room**: one action, the star on a fish (☆ Save / ★ Saved), on a keepnet card and on
   the card of a fresh catch. A saved fish is kept out of every sale until the star is removed, and every saved fish
-  hangs in **My Trophy Room**, a section of the Collection tab: no slots, no limit, no second list. The room is a
-  view of the keepnet (`trophyFish`, `pageOf` in `game/favorites.ts`): sorted (newest, rarest, heaviest, most
-  valuable), filtered by rarity and location, and drawn twelve at a time with Load more, so a large room is never in
-  the page whole. Each frame has one button, ★ Remove from favorites; the fish stays in the keepnet. The star means
+  hangs in **My Trophy Room**, a full-width page of its own (`#/room`, under My Room): no slots, no second list.
+  The room is a view of the keepnet (`trophyFish`, `pageOf` in `game/favorites.ts`): sorted (newest, rarest,
+  heaviest, most valuable), filtered by rarity and location, and drawn 24 at a time with Load more, so a large room
+  is never in the page whole. The room of this browser has no limit; a room kept onchain holds 256 fish
+  (TROPHY_ROOM.md), and the page says so when the stars outnumber it. Each frame has one button, ★ Remove from favorites; the fish stays in the keepnet. The star means
   saved; a personal record wears a medal. Special fish can be saved like any other, which changes nothing about
   their bonus or unlock; they have their own section of the Collection, Special Fish. The rules are in `game/actions.ts` (`toggleFavorite`,
   `sellFish`). In the local game the star lives in the save. On the contracts it is a preference of this browser,
@@ -163,7 +165,7 @@ nothing in the browser decides a catch, a balance or an unlock; the only client-
 | `pnpm dev`       | `sync` + Vite dev server on port 5180                                                         |
 | `pnpm build`     | `sync` + type check (`tsc`) + production build into `dist/`                                   |
 | `pnpm typecheck` | type check only                                                                               |
-| `pnpm test`      | unit tests of the game rules                                                                  |
+| `pnpm test`      | unit tests (the rules and the client), then the check that the API bundles are up to date     |
 | `pnpm sim`       | balance simulation (100k casts per loadout), writes `BALANCE.md`                              |
 | `pnpm sim:audit` | balance audit and experiments (about two minutes), writes `BALANCE_AUDIT.md` and `sim/out/loadouts.csv` |
 | `pnpm build:api` | bundles the functions (`src/server`) into `api/`: the reward verifier (`daily-reward.js`), the keeper (`keeper.js`) and the share pages of the Trophy Rooms (`share.js`); `pnpm test` fails when one is stale |
@@ -217,7 +219,7 @@ deployed on this network.
   in that state (`src/game/fixtures/weekDemo.ts`). It reads and sends nothing and is not in the production build.
 - **Tournaments** are no longer in the navigation. The page is still routed at `#/cup` as "Legacy tournaments"
   and linked from the Season Hunt page, so results can be read and outstanding prizes claimed. The weekly
-  table is the "Weekly fishing log" under Stats: statistics, with nothing to win.
+  table is the Leaderboard (`#/ranks`): recognition, with nothing to win.
 - Fishing happens at the pond. The gold strip under the Cast button switches the hunt on and off; with it on the
   button reads **Hunt cast** and the cast is sent to `SeasonHunt.cast` instead of `FishingGame.cast`. The rest of
   the cast is the ordinary flow.
@@ -228,10 +230,77 @@ deployed on this network.
 - Odds are "1 in N" for a cast, computed with the contract's arithmetic (`src/game/hunt.ts`). The page does not
   show a chance of winning the season.
 
+## Navigation and routes
+
+Five places in the header, on every width: **Pond | Season Hunt | Tackle | Ranks | My Room** (the label is "Hunt"
+where the long one does not fit). On a phone they are one row of five equal cells inside the header, which
+scrolls away with the page: nothing is pinned over the water, the cast button or the tension gauge, and there is
+no menu to open first. The rules are pure and tested (`play/routes.ts`, `play/routes.test.ts`); `play/app.ts`
+only applies them.
+
+| Route | Page | Lit in the header |
+| --- | --- | --- |
+| `#/` | the pond, with Keepnet, Daily, Collection | Pond |
+| `#/hunt` | Season Hunt | Season Hunt |
+| `#/tackle` | the tackle shop | Tackle |
+| `#/ranks` | the weekly Leaderboard | Ranks |
+| `#/room` | My Room: Trophy Room | My Room |
+| `#/profile` | My Room: My Stats (the address it always had) | My Room |
+| `#/angler/0x…` | an angler's public Trophy Room, open without a sign-in | none |
+| `#/cup`, `#/stats` | the legacy tournaments and the debug telemetry log, as before | none |
+| anything else | "This page does not exist", with a way back; never another page under the wrong address | none |
+
+A trailing slash or a query is forgiven and the address is rewritten to the one spelling. On the contracts a
+visitor who asks for a page of the game is sent to the front page and brought to that page after the sign-in
+(`guardRoute`). Every history entry remembers how far it was scrolled (`NavMemory`): a new page opens at its top,
+Back and Forward return to where the page was left, so a visit to a room from the leaderboard ends on the row it
+began from.
+
+## My Room (`#/room`, `#/profile`)
+
+Two pages under one compact header (`play/ui/myRoom.ts`): the player's name (the X handle when Fluent Connect
+gives one, else the short address; nothing is invented), level, the title their water mastery has earned, where
+the Trophy Room is kept (this browser, onchain, public), and Copy room link / View as a visitor once the room is
+public. PEARL and energy are not repeated: the game's header has them.
+
+**Trophy Room** (`#/room`, `play/ui/trophyRoom.ts`): the room's status and anything that failed are always on the
+page; the design picker is folded under **Room settings**; then the wall, drawn by the same code as the public
+room (`gallery`), so a visitor sees what the owner sees, minus the owner's buttons. An empty room says "Your
+story starts with your first catch." and leads to the pond. The page is not drawn from a keepnet the chain did
+not answer for: it says so and offers to try again.
+
+**My Stats** (`#/profile`, `play/ui/profile.ts`), described next.
+
+## Leaderboard (`#/ranks`)
+
+The week's table of every angler who landed a fish (`play/ui/ranks.ts`): the period and the time to the reset,
+one line on how a score is counted with the formula a click away, the player's own position ("Not ranked yet"
+before their first fish of the week), and the table: place, player (named as everywhere else, `accountLink`),
+weekly score, and a link to their Trophy Room. A row costs no extra read: whether a room is public is found out
+on the room's own page. No rewards are shown, because there are none. One category today (Weekly score);
+`CATEGORIES` is where another would go.
+
+**Reading the whole week** (`game/standings.ts`, `play/board.ts`). `GameLens.weekStandings(week, offset, limit)`
+returns anglers in the order of their first catch, not by score, so the first page is not the top of the table.
+The client asks `weekPlayerCount`, then reads every page in turn (200 rows, one request at a time), until a
+short page; drops an address it has already seen (the list can grow while it is read); and ranks the lot: score
+descending, ties by who was on the list first. A place among all anglers is shown only from a table that was
+read to its end. Until then the rows are a labelled part, without places. A failed first read says so with Try
+again; a failed later read keeps the last table and marks it "not up to date". A read is dropped when the page
+is left or the week turns over, and nothing is read unless the page is open. The reader stops at 100 pages
+(20,000 anglers) and says the table is a part. The page shows 25 rows and Load more; the player's own row is
+pinned under the visible ones when it is further down.
+
 ## My Stats (`#/profile`)
 
-The player's fishing career: lifetime numbers, fishing by location, personal records, progress. The header shows
-what is spent at the water (level, PEARL, energy); the lifetime numbers live here, behind the **Stats** link.
+The player's fishing career, the second page of My Room. Four numbers lead: fish caught, catch rate, species,
+waters (casts are a note under them). Then the personal best (the heaviest fish ever landed: its art, species,
+rarity, weight, water and date; it is a record, the page does not say the fish is still held) and a four-tile
+progress summary. Everything longer is folded and closed at first: Fishing by location, Records by species (with
+a search), Achievements & progress, This week and past weeks. The history by location is read from the chain
+only while its section is open. A background refresh redraws the page without losing the search text, the open
+sections, the scroll or the keyboard focus (`keepFocus` in `ui/dom.ts`). A zero is shown as a zero only when the
+chain answered for this account; otherwise the page says the numbers are loading or could not be read.
 
 Every number has one of three sources, and the page does not mix them:
 
@@ -255,7 +324,7 @@ fish was caught, the events do. They are read from the game's first block (`star
 three queries at a time. The folded counts are cached in localStorage under
 `onchain-fishing:career:<chainId>:<game>:<account>`, with the last block read and its hash, so the history is read
 once per device and afterwards only the blocks since; another account, network or game contract has its own cache.
-The read stops five blocks under the head, and only while the Stats page is open.
+The read stops five blocks under the head, and only while My Stats is open with its Fishing by location section unfolded.
 
 What makes the counts more than a hope: `casts` and `catches` in the contract move only together with `Casted` and
 `Caught`, so after every read the sums are held against `playerOf(account)` **at the same block**. They are equal,
@@ -372,6 +441,8 @@ src/game/              the rules, pure TypeScript, no DOM and no storage
   dailyReward.ts       the reward for a full day: its rules, the claim window, the signed authorization (EIP-712)
   favorites.ts         saved fish and the Trophy Room as data: the room as a sorted, paged view; the stored preferences; reconciling
   career.ts            My Stats: the lifetime numbers; counts by location folded from events; the cached log and its check against the contract
+  standings.ts         the week's leaderboard as data: reading every page of it, removing repeats, ranking, what a page of the table shows
+  latest.ts            answers that may arrive out of order: only the newest question's answer is taken
   actions.ts           every state change as (save, input) → new save
   save.ts              save shape, versioned migrations
   game.test.ts         unit tests
@@ -386,18 +457,20 @@ src/play/              the local game's shell
   daily.ts             daily challenges in the browser: the chain reader, its cache, what the UI shows
   dailyReward.ts       the reward in the browser: what the contract says, the claim (verifier, then one transaction)
   career.ts            My Stats in the browser: the event reader, the per-account cache, the one view the page reads
+  routes.ts            routing as pure rules: the pages and their addresses, the navigation, the sign-in guard, scroll memory per history entry
+  board.ts             the week's leaderboard in the browser: read while its page is open, complete / part / stale
   hunt.ts              Season Hunt in the browser: seasons, the seasonal cast, attempts waiting for their drand round, recording a hit, claiming
   pending.ts, claims.ts  actions on their way (a claim is sent once, its button waits)
   prefs.ts             on the contracts: where the saved fish (the Trophy Room) are kept (per chain and account)
   coach.ts             first-time hints: which one is due, and what this browser remembers of them
-  ui/*.ts              pond, keepnet, daily, collection (its four sections: species with mastery, trophyRoom, trophies = the special fish, achievements), header, prize (the bottle reveal), profile (My Stats, with ranks = the week's log), hunt (the Season Hunt page and the pond strip), stats (debug telemetry)
+  ui/*.ts              pond, keepnet, daily, collection (its three sections: species with mastery, trophies = the special fish, achievements), header, prize (the bottle reveal), myRoom (the header and tabs of My Room), trophyRoom (the owner's room and the wall both rooms share), profile (My Stats), weekLog (the player's week), ranks (the Leaderboard), hunt (the Season Hunt page and the pond strip), stats (debug telemetry)
   ui/angler.ts         an angler's public Trophy Room (`#/angler/0x…`), open without a sign-in; ui/accountLink.ts is how every page names an account
   roomSync.ts, room.ts the Trophy Room kept onchain for the account: the sync engine (pure, tested against a model of the contract) and its wiring to the wallet and the chain (TROPHY_ROOM.md)
 src/game/room.ts       the rules of a Trophy Room shared by the page and the share pages: designs and their unlocks, the list of saved fish, what a visitor is shown
 src/roomRead.ts        a room read from the chain: the TrophyRooms contract and the game's lens
 src/game/fishPixels.ts the pixel art of a fish as plain data: the page draws SVG from it, the share picture a PNG
 src/style.css          the base, the header, the pond and its panels, the tackle page
-src/styles/*.css       the rest, in load order: tokens (the four palettes, before style.css), stats, hunt, landing, collection, room (the room's desk, its designs, the public page), onboarding, responsive (touch and phone rules of the minigame)
+src/styles/*.css       the rest, in load order: tokens (the four palettes, before style.css), stats, hunt, landing, collection, room (the room's desk, its designs, the public page), myroom (the five-place navigation, My Room, My Stats, the Leaderboard), onboarding, responsive (touch and phone rules of the minigame)
 src/telemetry/         telemetry format, recorder and summary: pure, no DOM
 src/server/            the daily reward verifier: the check (dailyReward.ts), the chain reads (chain.ts), HTTP (http.ts)
                        the keeper: the pass (keeper.ts), the chain and drand (keeperChain.ts), HTTP (keeperHttp.ts)

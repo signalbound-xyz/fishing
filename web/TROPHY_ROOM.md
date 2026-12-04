@@ -16,16 +16,18 @@ from the chain. The game contracts are not touched; a room is a list of NFT ids,
 
 | Where | What |
 | --- | --- |
-| Collection → Trophy Room | the room, its design picker, and one line that says where the room is kept: this browser, onchain, or onchain and public |
+| My Room → Trophy Room (`#/room`) | the room on a page of its own, full width: the wall, the design picker folded under `Room settings`, and one line, always on the page, that says where the room is kept (this browser, onchain, or onchain and public) and anything that failed |
 | `Keep it onchain` | explains that a chain is public, then sends everything saved in this browser to the account's room in one transaction |
 | ☆ / ★ on a fish, afterwards | a transaction a moment later (a burst of stars is one) |
 | `Publish my Trophy Room` | explains what the page shows, then one transaction; `Unpublish` takes the page down |
 | `View public room`, `Copy link` | the room as others see it, and its address |
 | `#/angler/0x…` | anybody's public room: no wallet and no sign-in needed |
-| Season Hunt winner, weekly log, legacy tournament tables | the account's name leads to its room (`src/play/ui/accountLink.ts`); the block explorer is a second link |
+| Season Hunt winner, Leaderboard (`#/ranks`), legacy tournament tables | the account's name leads to its room (`src/play/ui/accountLink.ts`); the block explorer is a second link |
 
 A visitor never sees a control that changes a room. The owner, opening their own public room, gets one link back
-to the place where it is edited.
+to the place where it is edited (`Manage my room`, to `#/room`). Both rooms are drawn by the same code (`gallery`
+in `src/play/ui/trophyRoom.ts`): the same frames, sorting, filters and paging, so the public page is the owner's
+room without the owner's buttons.
 
 ## Addresses
 
@@ -113,6 +115,17 @@ They still do: the game reads them from there at once, and nothing changes for a
   (`onchain-fishing:room-sync:{chainId}:{collection}:{address}`): the line says `Not saved onchain` with
   `Try again`, and saving and removing keep working locally meanwhile.
 - **Nothing is published by moving.** A room kept onchain has no page until `Publish`.
+- **A chain that did not answer is not a room in the browser.** On a browser that never linked this account, a
+  failed first read is its own state (`unread`): the page says it is not known yet whether the account keeps a
+  room onchain, offers `Try again`, reads again quietly, and does not offer `Keep it onchain` meanwhile. Only an
+  answer from the chain that the account has no room makes it a room of this browser.
+- **More stars than the room holds.** The contract keeps 256 fish. Stars beyond that are not sent and not dropped:
+  they stay starred (and protected from selling) in this browser, the page says once how many do not fit, and one
+  of them takes the place of a trophy as soon as one is removed (`planRoom`). The public page shows only what is
+  onchain.
+- **Answers out of order.** A public room is read again while it is open; an answer that arrives after a newer
+  one, or for an angler who is no longer on screen, is dropped (`src/game/latest.ts`). A failed background read
+  keeps the room on screen and marks it "Not up to date".
 
 The logic is `src/play/roomSync.ts` (pure, tested against a model of the contract); its wiring to the wallet and
 the chain is `src/play/room.ts`.
@@ -176,7 +189,8 @@ other than the chain's public one).
 ## Limits and what is not done
 
 - A room keeps at most 256 fish (`MAX_SAVED` in the contract); one transaction adds or removes at most 100
-  (about 53k gas per fish saved).
+  (about 53k gas per fish saved). The page shows `n/256 onchain` when the room is nearly full, and what does not
+  fit stays in the browser (above).
 - Every change is a transaction: it needs the wallet's confirmation and gas, like a cast. Stars given in quick
   succession go as one.
 - A star still does not lock the NFT (as before): a fish traded outside the game leaves the room by itself.

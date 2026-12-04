@@ -257,11 +257,50 @@ describe('keeping a Trophy Room onchain', () => {
     await again.sync.watch(A);
     expect(again.sync.view().status).toBe('error');
     expect(again.saved()).toEqual(['1']);
-    // a browser that never kept a room onchain is simply local, with no error to show
+  });
+
+  it('does not take a chain that cannot be read for an account without a room', async () => {
+    const net = chain();
+    net.give(A, '1', '2');
+    // the account keeps its room onchain from another device
+    const first = browser(net, A, ['1']);
+    await first.sync.watch(A);
+    await first.sync.connect();
+    // a new device, and the chain does not answer: nothing is known, and the page must not say "this browser only"
+    net.net.down = true;
     const fresh = browser(net, A, ['2']);
     await fresh.sync.watch(A);
-    expect(fresh.sync.view()).toMatchObject({ status: 'local', error: undefined });
+    expect(fresh.sync.view()).toMatchObject({ status: 'unread', linked: false });
+    expect(fresh.sync.view().error).toMatch(/not known yet/);
     expect(fresh.saved()).toEqual(['2']);
+    // a room that was not read is not put onchain over whatever is there
+    await fresh.sync.connect();
+    expect(fresh.txs).toEqual([]);
+    expect(fresh.sync.view().status).toBe('unread');
+    // a quiet look that fails changes nothing
+    await fresh.sync.refresh();
+    expect(fresh.sync.view().status).toBe('unread');
+    // the chain answers: the account's room is here, with this browser's own star waiting on top of it
+    net.net.down = false;
+    await fresh.sync.retry();
+    expect(fresh.sync.view()).toMatchObject({ status: 'synced', linked: true, pending: 1, error: undefined });
+    expect(fresh.saved()).toEqual(['1', '2']);
+    expect(fresh.txs).toEqual([]);
+  });
+
+  it('is this browser’s room once a chain that did not answer says the account has none', async () => {
+    const net = chain();
+    net.give(A, '1');
+    net.net.down = true;
+    const b = browser(net, A, ['1']);
+    await b.sync.watch(A);
+    expect(b.sync.view().status).toBe('unread');
+    net.net.down = false;
+    // the next quiet look settles it, with nothing sent
+    await b.sync.refresh();
+    expect(b.sync.view()).toMatchObject({ status: 'local', linked: false, error: undefined });
+    expect(b.saved()).toEqual(['1']);
+    expect(b.txs).toEqual([]);
   });
 
   it('is this browser’s room, as before, on a network without the contract', async () => {
@@ -336,9 +375,58 @@ describe('keeping a Trophy Room onchain', () => {
     await b.sync.connect();
     expect(b.txs.length).toBe(Math.ceil(MAX_SAVED / 100));
     expect(net.onchain(A).length).toBe(MAX_SAVED);
-    expect(b.saved().length).toBe(MAX_SAVED);
     expect(b.told.join(' ')).toContain(`keeps ${MAX_SAVED} fish`);
-    expect(b.sync.view()).toMatchObject({ status: 'synced', pending: 0 });
+    // the five that do not fit are not dropped: they stay starred here, and are counted as not onchain
+    expect(b.saved().length).toBe(MAX_SAVED + 5);
+    expect(b.sync.view()).toMatchObject({ status: 'synced', pending: 5, over: 5, onchain: MAX_SAVED });
+  });
+
+  it('gives a star that did not fit the place of a trophy that is removed, and says it once', async () => {
+    const net = chain();
+    const ids = Array.from({ length: MAX_SAVED + 2 }, (_, i) => String(i + 1));
+    net.give(A, ...ids);
+    const b = browser(net, A, ids);
+    await b.sync.watch(A);
+    await b.sync.connect();
+    expect(b.sync.view()).toMatchObject({ over: 2, onchain: MAX_SAVED });
+    const said = b.told.length;
+    const waiting = ids.filter((id) => !net.onchain(A).includes(id));
+    expect(waiting.length).toBe(2);
+    // one trophy leaves the room: one of the two takes its place, in the same transaction
+    const sent = b.txs.length;
+    b.star('1', false);
+    await b.settle();
+    expect(b.txs.length).toBe(sent + 1);
+    expect(net.onchain(A)).not.toContain('1');
+    expect(net.onchain(A).length).toBe(MAX_SAVED);
+    expect(net.onchain(A)).toContain(waiting[0]);
+    expect(b.sync.view()).toMatchObject({ status: 'synced', over: 1, pending: 1 });
+    expect(b.saved().length).toBe(MAX_SAVED + 1);
+    // the count changed, so it is said again; a look that changes nothing says nothing
+    expect(b.told.length).toBe(said + 1);
+    await b.sync.refresh();
+    await b.sync.retry();
+    expect(b.told.length).toBe(said + 1);
+    expect(b.txs.length).toBe(sent + 1);
+    // the star that does not fit can be taken back: nothing is sent for it
+    b.star(waiting[1], false);
+    await b.settle();
+    expect(b.txs.length).toBe(sent + 1);
+    expect(b.sync.view()).toMatchObject({ status: 'synced', over: 0, pending: 0 });
+    expect(b.saved().length).toBe(MAX_SAVED);
+  });
+
+  it('does not publish a star that does not fit as if it were onchain', async () => {
+    const net = chain();
+    const ids = Array.from({ length: MAX_SAVED + 1 }, (_, i) => String(i + 1));
+    net.give(A, ...ids);
+    const b = browser(net, A, ids);
+    await b.sync.watch(A);
+    await b.sync.connect();
+    expect(await b.sync.setPublished(true)).toBe(true);
+    expect(net.room(A).published).toBe(true);
+    expect(net.onchain(A).length).toBe(MAX_SAVED);
+    expect(b.sync.view()).toMatchObject({ published: true, over: 1, onchain: MAX_SAVED });
   });
 
   it('publishes and unpublishes with a transaction of the account, what was waiting first', async () => {
