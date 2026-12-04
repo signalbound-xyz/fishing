@@ -262,7 +262,7 @@ const ui = galleryState();
 let settingsOpen = false;
 
 /** Part of the room page's render signature. */
-export const roomSig = (): unknown => [ui, roomSync.view(), localDesign(), copied, settingsOpen];
+export const roomSig = (): unknown => [ui, roomSync.view(), localDesign(), copied, settingsOpen, sending];
 
 /** What the save says the account has discovered: what the designs are unlocked by (game/room.ts). */
 export const roomProgress = (s: Save): RoomProgress => ({ species: Object.keys(s.dex).length, legends: SPECIES.filter((sp) => sp.rarity >= 4 && s.dex[sp.id]).length });
@@ -292,30 +292,49 @@ function chooseDesign(d: RoomDesign, s: Save, rerender: () => void): void {
     }
     return rerender();
   }
-  void roomSync.setDesign(d, roomProgress(s));
+  void during({ design: d }, roomSync.setDesign(d, roomProgress(s)), rerender);
 }
+
+/**
+ * The one change of the room that is on its way to the chain from this page, so its own button can say so: a
+ * transaction takes its time, and a button that only goes grey does not say what is happening.
+ */
+type Sending = { design: RoomDesign } | 'publish' | 'unpublish';
+let sending: Sending | null = null;
+async function during(what: Sending, sent: Promise<boolean>, rerender: () => void): Promise<boolean> {
+  sending = what;
+  rerender();
+  try {
+    return await sent;
+  } finally {
+    if (sending === what) sending = null;
+    rerender();
+  }
+}
+const sendingDesign = (): RoomDesign | null => (sending && typeof sending === 'object' && roomSync.view().busy ? sending.design : null);
 
 function designPicker(s: Save, rerender: () => void): HTMLElement {
   const worn = myDesign(s);
   const v = roomSync.view();
   const mine = designsFor(roomProgress(s));
+  const going = sendingDesign();
   return h(
     'div',
-    { class: 'room-designs', attrs: { role: 'group', 'aria-label': 'Room design' } },
+    { class: `room-designs${v.busy ? ' busy' : ''}`, attrs: { role: 'group', 'aria-label': 'Room design' } },
     ROOM_DESIGNS.map((d) => {
       const open = mine.includes(d.id);
       return h(
         'button',
         {
-          class: `room-design d-${d.id}${worn === d.id ? ' active' : ''}${open ? '' : ' locked'}`,
+          class: `room-design d-${d.id}${worn === d.id ? ' active' : ''}${open ? '' : ' locked'}${going === d.id ? ' sending' : ''}`,
           title: open ? d.about : `${d.about} ${d.needs} to unlock it.`,
           disabled: !open || v.busy,
-          attrs: { type: 'button', id: `room-design-${d.id}`, 'aria-pressed': String(worn === d.id) },
+          attrs: { type: 'button', id: `room-design-${d.id}`, 'aria-pressed': String(worn === d.id), ...(going === d.id ? { 'aria-busy': 'true' } : {}) },
           onclick: () => chooseDesign(d.id, s, rerender),
         },
         h('span', { class: 'room-swatch', attrs: { 'aria-hidden': 'true' } }),
         h('span', { class: 'room-design-name' }, open ? null : icon('lock'), d.name),
-        h('span', { class: 'room-design-needs', text: open ? (worn === d.id ? 'In use' : 'Unlocked') : d.needs }),
+        h('span', { class: 'room-design-needs', text: going === d.id ? 'Saving onchain…' : open ? (worn === d.id ? 'In use' : 'Unlocked') : d.needs }),
       );
     }),
   );
@@ -339,7 +358,8 @@ function settings(s: Save, rerender: () => void): HTMLElement {
       },
       h('span', { class: 'dd-caret', attrs: { 'aria-hidden': 'true' } }),
       h('span', { text: 'Room settings' }),
-      h('span', { class: `room-settings-now d-${myDesign(s)}` }, h('span', { class: 'room-swatch', attrs: { 'aria-hidden': 'true' } }), designOf(myDesign(s)).name),
+      // folded, the line says what the room wears; open, the picker below says it already
+      settingsOpen ? null : h('span', { class: `room-settings-now d-${myDesign(s)}` }, h('span', { class: 'room-swatch', attrs: { 'aria-hidden': 'true' } }), designOf(myDesign(s)).name),
     ),
     settingsOpen ? h('div', { class: 'room-settings-body', attrs: { id } }, h('p', { class: 'muted small', text: 'The design your room wears, here and on its public page. A look only: it changes nothing about the fish.' }), designPicker(s, rerender)) : null,
   );
@@ -381,7 +401,7 @@ async function keepOnchain(): Promise<void> {
   if (yes) void roomSync.connect();
 }
 
-async function publish(): Promise<void> {
+async function publish(rerender: () => void): Promise<void> {
   const yes = await confirmDialog({
     title: 'Publish your Trophy Room?',
     rows: [
@@ -393,16 +413,16 @@ async function publish(): Promise<void> {
     confirm: 'Publish',
     wordy: true,
   });
-  if (yes && (await roomSync.setPublished(true))) toast('Your Trophy Room is public. Copy the link to share it.', 'ok');
+  if (yes && (await during('publish', roomSync.setPublished(true), rerender))) toast('Your Trophy Room is public. Copy the link to share it.', 'ok');
 }
 
-async function unpublish(): Promise<void> {
+async function unpublish(rerender: () => void): Promise<void> {
   const yes = await confirmDialog({
     title: 'Unpublish your Trophy Room?',
     note: 'One transaction. The game stops showing your room as a page. Your saved fish and your design stay onchain for your account; what a chain has recorded stays readable there.',
     confirm: 'Unpublish',
   });
-  if (yes && (await roomSync.setPublished(false))) toast('Your Trophy Room has no public page any more.', 'info');
+  if (yes && (await during('unpublish', roomSync.setPublished(false), rerender))) toast('Your Trophy Room has no public page any more.', 'info');
 }
 
 /** Where a room is kept and whether it is public, in two or three words: for the header of My Room. */
@@ -433,7 +453,10 @@ function account(rerender: () => void): HTMLElement | null {
   const me = state.wallet.address;
   const line = (cls: string, ...kids: (Node | string | null)[]): HTMLElement => h('div', { class: `room-acct ${cls}`, attrs: { role: 'status' } }, ...kids);
   const note = (text: string): HTMLElement => h('span', { class: 'muted small', text });
-  const act = (text: string, onclick: () => void, primary = false, disabled = false): HTMLElement => h('button', { class: `btn btn-sm${primary ? ' btn-primary' : ''}`, text, disabled, attrs: { type: 'button' }, onclick });
+  const act = (text: string, onclick: () => void, primary = false, disabled = false, busy = false): HTMLElement =>
+    h('button', { class: `btn btn-sm${primary ? ' btn-primary' : ''}${busy ? ' busy' : ''}`, text, disabled, attrs: { type: 'button', ...(busy ? { 'aria-busy': 'true' } : {}) }, onclick });
+  // which of this page's buttons the transaction on its way belongs to
+  const going = v.busy ? sending : null;
   switch (v.status) {
     case 'unavailable':
       return line('', h('span', { class: 'room-state', text: 'This browser only' }), note('Kept in this browser for this account. Onchain Trophy Rooms are not on this network yet.'));
@@ -457,11 +480,11 @@ function account(rerender: () => void): HTMLElement | null {
       return line(
         v.published ? 'public' : '',
         h('span', { class: 'room-state', text: v.published ? 'Public' : 'Onchain · not published' }),
-        note(waiting + (v.published ? 'Anyone with the link sees the fish you saved here.' : 'Kept onchain for your account: the same on every device. It has no public page until you publish.')),
+        note(v.busy ? 'Saving your change onchain… If your wallet asks, confirm the transaction.' : waiting + (v.published ? 'Anyone with the link sees the fish you saved here.' : 'Kept onchain for your account: the same on every device. It has no public page until you publish.')),
         sendable ? act('Save onchain', () => void roomSync.retry(), !v.published) : null,
-        v.published ? h('a', { class: 'btn btn-sm btn-primary', text: 'View public room', attrs: { href: roomHash(me) } }) : act('Publish my Trophy Room', () => void publish(), !sendable, v.busy),
+        v.published ? h('a', { class: 'btn btn-sm btn-primary', text: 'View public room', attrs: { href: roomHash(me) } }) : act(going === 'publish' ? 'Publishing…' : 'Publish my Trophy Room', () => void publish(rerender), !sendable, v.busy, going === 'publish'),
         v.published ? act(copyLabel(), () => copyRoomLink(rerender)) : null,
-        v.published ? act('Unpublish', () => void unpublish(), false, v.busy) : null,
+        v.published ? act(going === 'unpublish' ? 'Unpublishing…' : 'Unpublish', () => void unpublish(rerender), false, v.busy, going === 'unpublish') : null,
       );
     }
   }

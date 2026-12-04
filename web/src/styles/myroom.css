@@ -58,8 +58,10 @@
   flex-direction: column;
   gap: 14px;
 }
-/* the room is a gallery: it takes the width the pond takes */
-.myroom {
+/* the room is a gallery: it takes the width the pond takes. My Stats, the other page under the same header and
+   tabs, is as wide: going from one tab to the other moves nothing */
+.myroom,
+.profile {
   max-width: 1440px;
 }
 .ranks {
@@ -232,6 +234,32 @@
 .room-settings-now .room-swatch {
   width: 18px;
   height: 14px;
+}
+/* a design on its way to the chain: its own button says so, the others wait */
+.room-design.sending {
+  cursor: progress;
+  box-shadow: inset 0 0 0 2px var(--accent-line);
+}
+.room-design.sending .room-design-needs {
+  color: var(--text);
+}
+.room-design.sending .room-design-needs::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 8px;
+  vertical-align: -1px;
+  background: currentColor;
+  animation: busy-turn 0.9s steps(4) infinite;
+}
+.room-designs.busy .room-design:not(.sending) {
+  opacity: 0.55;
+}
+@media (prefers-reduced-motion: reduce) {
+  .room-design.sending .room-design-needs::before {
+    animation: none;
+  }
 }
 .room-settings-body {
   display: grid;
