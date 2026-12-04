@@ -43,15 +43,15 @@ a.brand {
   padding: 34px 20px 26px;
   text-align: center;
 }
-/* the time-of-day switch, in the corner of the sky */
+/* sound and Settings, in the corner of the sky: the same two buttons as in the game's header (header.css) */
 .ld-time {
   position: absolute;
   z-index: 2;
-  top: 16px;
-  right: 16px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
+  top: 14px;
+  right: 14px;
+  padding: 2px;
+  background: color-mix(in srgb, var(--panel) 82%, transparent);
+  box-shadow: 0 0 0 1px var(--line-soft);
 }
 /* the sky behind the words is evened out, so they read over the moon, the stars and the tree line alike */
 .ld-over::before {
@@ -412,11 +412,13 @@ a.brand {
   .ld-over {
     padding: 14px 16px 20px;
   }
-  /* no corner of the sky to sit in: the switch leads the page, above the name */
+  /* the name moves to the left, so the two buttons in the corner have the right to themselves */
+  .ld-brand {
+    justify-self: start;
+  }
   .ld-time {
-    position: static;
-    align-self: center;
-    margin-top: 14px;
+    top: 9px;
+    right: 12px;
   }
   .ld-over::before {
     display: none;

@@ -1,41 +1,26 @@
 /**
- * Header: the five destinations of the game (play/routes.ts), level, PEARL, energy and the Fluent Connect sign-in.
- * BLEND is not shown here: it is not spent at the water, and its balance is on the Tackle page, where it buys
- * PEARL. The lifetime numbers (catches and the rest) are in My Room, under My Stats (ui/profile.ts).
+ * Header: three groups, read left to right.
+ *
+ *   brand and navigation   the five destinations of the game (play/routes.ts)
+ *   the game HUD           level and XP, PEARL, energy and Refill (ui/hud.ts)
+ *   utilities              a speaker that mutes, a gear for Settings (ui/settingsMenu.ts), the account menu
+ *                          (ui/accountMenu.ts), or the way in for a visitor
+ *
+ * The time of day, the volume and the ambience are behind the gear; the player's name, the account's actions and
+ * Log out are behind the account button. The lifetime numbers are in My Room, under My Stats (ui/profile.ts).
  */
-import { energyCountdown, energyNow, refillPrice } from '../../game/actions';
-import { TUNING } from '../../game/content';
-import { levelOf, xpForLevel } from '../../game/economy';
-import { timeOfDay, timeSetting } from '../../daytime';
+import { energyNow } from '../../game/actions';
 import { emit, state } from '../../store';
-import { fmtCountdown, h, icon, mount, segBar, sigOf } from '../../ui/dom';
-import { accountName, nameSig } from './accountLink';
-import { confirmDialog } from '../../ui/confirm';
+import { h, icon, mount, sigOf } from '../../ui/dom';
 import { fluentButton, type HeaderHandlers } from '../../ui/header';
-import { CHAIN, ops, playerRead } from '../ops';
+import { CHAIN, playerRead } from '../ops';
 import { NAV, parseRoute } from '../routes';
 import { getSave, rev } from '../state';
-import { pearl } from './fmt';
+import { accountButton, accountButtonSig } from './accountMenu';
+import { forgetHudShape, hudBusy, loadingHud, playerHud, rememberedPlayer, tickHud } from './hud';
 import { levelShow } from './levelup';
-import { soundControl, soundSig } from './soundControl';
-import { timeSwitch } from './timeSwitch';
+import { quickMute, settingsButton, utilSig } from './settingsMenu';
 
-let regenEl: HTMLElement | null = null;
-/** The refill is on its way (a transaction on the contracts): the button waits, a second click would fail. */
-let refilling = false;
-
-/**
- * While the player's state is on its way from the contracts the numbers are drawn as blank blocks of the same
- * size, so the header does not jump when they arrive. The shape of the last signed-in header (how long the
- * numbers were, whether Refill was there) is remembered in this browser, to draw the blocks the right size.
- */
-interface Shape {
-  refill: boolean;
-  level: number;
-  pearl: number;
-}
-const SHAPE_KEY = 'onchain-fishing:header-shape';
-const DEFAULT_SHAPE: Shape = { refill: true, level: 1, pearl: 3 };
 /** If the sign-in has not come back by then, the header stops waiting and offers to connect. */
 const RESTORE_WAIT_MS = 15_000;
 /** The same for an account that is being prepared after its login: it can fail to, and the way in must come back. */
@@ -43,32 +28,6 @@ const CONNECT_WAIT_MS = 20_000;
 const bootAt = Date.now();
 /** When the widget began preparing the account ("connecting"); null while it is not. */
 let connectingSince: number | null = null;
-
-function recallShape(): Shape | null {
-  try {
-    const v: unknown = JSON.parse(localStorage.getItem(SHAPE_KEY) ?? 'null');
-    if (!v || typeof v !== 'object') return null;
-    const o = v as Record<string, unknown>;
-    const len = (x: unknown, d: number): number => (typeof x === 'number' && x >= 1 && x <= 12 ? Math.floor(x) : d);
-    // a shape stored by an older build has more fields than this: they are ignored
-    return { refill: o.refill === true, level: len(o.level, 1), pearl: len(o.pearl, 3) };
-  } catch {
-    return null;
-  }
-}
-/** Null: this browser was signed out last time, so a page that opens signed out has nothing to wait for. */
-let shape: Shape | null = CHAIN ? recallShape() : null;
-
-function rememberShape(next: Shape | null): void {
-  if (JSON.stringify(next) === JSON.stringify(shape)) return;
-  shape = next;
-  try {
-    if (next) localStorage.setItem(SHAPE_KEY, JSON.stringify(next));
-    else localStorage.removeItem(SHAPE_KEY);
-  } catch {
-    /* storage is blocked: the blocks are drawn in the default size next time */
-  }
-}
 
 /**
  * The player's own numbers are not known yet: the account's first read is on its way, or the session of a
@@ -99,155 +58,64 @@ function loading(now: number): boolean {
     }
     return now - connectingSince < CONNECT_WAIT_MS;
   }
-  return state.fluentStatus === 'restoring' && shape !== null && now - bootAt < RESTORE_WAIT_MS;
+  return state.fluentStatus === 'restoring' && rememberedPlayer() && now - bootAt < RESTORE_WAIT_MS;
 }
 
 export function initLocalHeader(host: HTMLElement, on: HeaderHandlers): () => void {
   if (loading(bootAt)) setTimeout(emit, RESTORE_WAIT_MS + 50);
   return mount(
     host,
-    () => sigOf(rev(), energyNow(getSave(), Date.now()), state.wallet?.address, state.fluentStatus, location.hash, refilling, timeSetting(), timeOfDay(), soundSig(), levelShow(Date.now()) !== null, loading(Date.now()), nameSig()),
+    () => sigOf(rev(), energyNow(getSave(), Date.now()), state.wallet?.address, state.fluentStatus, location.hash, hudBusy(), utilSig(), levelShow(Date.now()) !== null, loading(Date.now()), accountButtonSig()),
     () => render(on),
   );
 }
 
 export function tickLocalHeader(): void {
-  if (!regenEl) return;
-  const left = energyCountdown(getSave(), Date.now());
-  regenEl.textContent = left === 0 ? 'full' : `+1 in ${fmtCountdown(left)}`;
+  tickHud();
 }
 
-/** Refill costs PEARL and cannot be undone, so one click is not enough: the player sees the price and agrees to it. */
-async function askRefill(): Promise<void> {
-  if (refilling) return;
-  const s = getSave();
-  const now = Date.now();
-  const price = refillPrice(s, now);
-  const left = Math.floor(s.pearl) - price;
-  const yes = await confirmDialog({
-    title: 'Refill energy?',
-    rows: [
-      ['Energy', `${energyNow(s, now)} → ${TUNING.maxEnergy}`],
-      ['Price', `${pearl(price)} PEARL`],
-      ['PEARL left', pearl(left)],
-    ],
-    note: `The next refill today will cost ${pearl(price * TUNING.refillGrowth)} PEARL. The price returns to ${pearl(TUNING.refillPrice)} at midnight UTC.`,
-    confirm: `Refill · ${pearl(price)}`,
-  });
-  if (!yes || refilling) return;
-  refilling = true;
-  emit();
-  void ops.refillEnergy().finally(() => {
-    refilling = false;
-    emit();
-  });
-}
-
-/** The stats while they load: the same boxes with blank blocks for everything that is not known yet. */
-function loadingStats(on: HeaderHandlers, sh: Shape): HTMLElement {
-  const blank = (n: number): string => '0'.repeat(n);
-  const w = state.wallet;
-  return h(
-    'div',
-    { class: 'stats', attrs: { 'aria-busy': 'true', 'aria-label': 'Loading your game' } },
-    h('div', { class: 'stat' }, h('span', { class: 'k skel', text: `Level ${blank(sh.level)}` }), segBar(0, 1, 8, 'xp skel')),
-    h('div', { class: 'stat' }, h('span', { class: 'k', text: 'PEARL' }), h('span', { class: 'v skel', text: blank(sh.pearl) })),
-    h(
-      'div',
-      { class: 'stat energy' },
-      h('span', { class: 'k skel', text: `Energy 00/${TUNING.maxEnergy}` }),
-      segBar(0, 1, 10, 'en skel'),
-      h('span', { class: 'regen skel', text: sh.refill ? '+1 in 00:00' : 'full' }),
-    ),
-    sh.refill ? h('button', { class: 'btn btn-sm skel', text: 'Refill · 100', disabled: true }) : null,
-    w
-      ? who(on)
-      : h('div', { class: 'stat who' }, h('span', { class: 'addr skel', text: '0x0000…0000' }), h('button', { class: 'btn btn-ghost btn-sm skel', text: 'Log out', disabled: true })),
-  );
-}
-
-function who(on: HeaderHandlers): HTMLElement {
-  const w = state.wallet;
-  if (!w) return fluentButton(on);
-  return h(
-    'div',
-    { class: 'stat who' },
-    h('span', { class: 'addr', text: accountName(w.address), title: `${w.address} — open account`, onclick: on.openAccount }),
-    h('button', { class: 'btn btn-ghost btn-sm', text: 'Log out', onclick: on.disconnect }),
-  );
-}
-
-function render(on: HeaderHandlers): HTMLElement[] {
-  const s = getSave();
-  const now = Date.now();
-  const wait = loading(now);
+/** Brand and navigation: the five destinations, the open one marked. */
+function headerNavigation(player: boolean): HTMLElement[] {
   // My Room stays lit on both of its pages; a page outside the five (a public room, the tournaments) lights none
   const lit = parseRoute(location.hash).nav;
   const links = NAV.map((n) =>
-    h(
-      'a',
-      { class: lit === n.id ? 'active' : '', attrs: { href: n.href, 'data-nav': n.id, ...(n.short ? { 'aria-label': n.label } : {}), ...(lit === n.id ? { 'aria-current': 'page' } : {}) } },
-      // a long name has a short one for a narrow header: one of the two is shown (style.css)
-      n.short ? [h('span', { class: 'nav-long', text: n.label }), h('span', { class: 'nav-short', text: n.short })] : n.label,
-    ),
+    // the navigation says "Hunt"; the page it opens keeps its full name, and so does what a screen reader says
+    h('a', { class: lit === n.id ? 'active' : '', text: n.label, attrs: { href: n.href, 'data-nav': n.id, ...(n.name !== n.label ? { 'aria-label': n.name } : {}), ...(lit === n.id ? { 'aria-current': 'page' } : {}) } }),
   );
-  const level = levelOf(s.xp);
-  const from = xpForLevel(level);
-  const to = xpForLevel(level + 1);
-  const energy = energyNow(s, now);
-  const price = refillPrice(s, now);
-  const show = levelShow(now);
-  regenEl = wait ? null : h('span', { class: 'regen' });
-  tickLocalHeader();
-  if (CHAIN && !wait) {
-    if (state.wallet) rememberShape({ refill: energy < TUNING.maxEnergy, level: String(level).length, pearl: pearl(Math.floor(s.pearl)).length });
-    else if (state.fluentStatus !== 'restoring' && state.fluentStatus !== 'connecting') rememberShape(null);
-  }
-  const head = [
+  return [
     h(
       'a',
       // the front page is for visitors: a signed-in player's way "home" is the pond
-      { class: 'brand', title: state.wallet || wait ? 'Onchain Fishing' : 'About the game', attrs: { href: state.wallet || wait ? '#/' : '#', 'aria-label': 'Onchain Fishing' } },
+      { class: 'brand', title: player ? 'Onchain Fishing' : 'About the game', attrs: { href: player ? '#/' : '#', 'aria-label': 'Onchain Fishing' } },
       h('span', { class: 'logo' }, icon('bobber')),
       h('span', { class: 'wordmark' }, h('span', { class: 'wm-top', text: 'Onchain' }), h('span', { class: 'wm-main', text: 'Fishing' })),
     ),
     h('nav', { class: 'topnav', attrs: { 'aria-label': 'Pages' } }, links),
-    // the light and the sound of the game, side by side
-    h('div', { class: 'header-tools' }, timeSwitch(), soundControl('header')),
   ];
-  if (wait) return [...head, loadingStats(on, shape ?? DEFAULT_SHAPE)];
+}
+
+/** The far right: sound, settings, and the account (or, for a visitor on the contracts, the way in). */
+function utilities(on: HeaderHandlers, wait: boolean): HTMLElement {
+  const signedOut = CHAIN && !state.wallet;
+  return h(
+    'div',
+    { class: 'header-utils', attrs: { role: 'group', 'aria-label': 'Sound, settings and account' } },
+    quickMute('header'),
+    settingsButton('header'),
+    // while the sign-in is on its way there is no account to open a menu for yet: its place is kept
+    wait && signedOut ? h('span', { class: 'util-btn util-account skel', attrs: { 'aria-hidden': 'true' } }) : signedOut ? fluentButton(on) : accountButton(on),
+  );
+}
+
+function render(on: HeaderHandlers): HTMLElement[] {
+  const now = Date.now();
+  const wait = loading(now);
+  const head = headerNavigation(!!state.wallet || wait);
+  if (wait) return [...head, loadingHud(), utilities(on, true)];
   // on the contracts the numbers belong to an account: with nobody signed in there is nothing to show but the way in
-  if (CHAIN && !state.wallet) return [...head, h('div', { class: 'stats' }, fluentButton(on))];
-  return [
-    ...head,
-    h(
-      'div',
-      { class: 'stats' },
-      h(
-        'div',
-        // a new level: the block is lit for a moment (levelup.ts); the delay keeps the animation in step across re-renders
-        { class: show === null ? 'stat' : 'stat levelup', style: show === null ? undefined : `--lvl-t:-${show}ms`, title: `${s.xp} XP · ${to - s.xp} to level ${level + 1}` },
-        h('span', { class: 'k', text: `Level ${level}` }),
-        segBar(s.xp - from, to - from, 8, 'xp'),
-      ),
-      h('div', { class: 'stat' }, h('span', { class: 'k', text: 'PEARL' }), h('span', { class: 'v pearl', text: pearl(Math.floor(s.pearl)) })),
-      h(
-        'div',
-        { class: 'stat energy' },
-        h('span', { class: 'k', text: `Energy ${energy}/${TUNING.maxEnergy}` }),
-        segBar(energy, TUNING.maxEnergy, 10, 'en'),
-        regenEl,
-      ),
-      energy < TUNING.maxEnergy
-        ? h('button', {
-            class: `btn btn-sm${refilling ? ' busy' : ''}`,
-            text: refilling ? 'Refilling…' : `Refill · ${pearl(price)}`,
-            title: refilling ? 'Waiting for the transaction' : 'Fills energy to the maximum. Each further refill on the same day costs twice as much.',
-            disabled: refilling || s.pearl < price,
-            onclick: () => void askRefill(),
-          })
-        : null,
-      who(on),
-    ),
-  ];
+  if (CHAIN && !state.wallet) {
+    if (state.fluentStatus !== 'restoring' && state.fluentStatus !== 'connecting') forgetHudShape();
+    return [...head, utilities(on, false)];
+  }
+  return [...head, playerHud(now), utilities(on, false)];
 }

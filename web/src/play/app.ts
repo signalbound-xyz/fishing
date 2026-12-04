@@ -31,6 +31,7 @@ import { tickDaily } from './daily';
 import { replaceSave } from './state';
 import { freshSave } from '../game/save';
 import { cleanHandle } from '../game/accountName';
+import { safeAvatar } from '../game/accountMenu';
 
 const app = document.getElementById('app')!;
 
@@ -257,8 +258,14 @@ function onFluentChange(s: FluentAccountState): void {
   if (s.status === 'connected' && s.address) state.wallet = fluentWallet(s.address, s.kind);
   else if (s.status === 'disconnected') state.wallet = null;
   // the name the player is shown by, where the page names them (ui/accountLink.ts)
-  if (s.status === 'connected') state.xHandle = cleanHandle(s.xHandle);
-  else if (s.status === 'disconnected') state.xHandle = null;
+  // both belong to the sign-in as it is now: another account, or none, never keeps the last one's
+  if (s.status === 'connected') {
+    state.xHandle = cleanHandle(s.xHandle);
+    state.avatarUrl = safeAvatar(s.avatarUrl);
+  } else if (s.status === 'disconnected') {
+    state.xHandle = null;
+    state.avatarUrl = null;
+  }
   if (CHAIN && state.wallet?.address !== before) {
     if (state.wallet) void refresh().then(refreshStandings);
     else {
@@ -290,6 +297,7 @@ const renders = [
       signingOut = true;
       state.wallet = null;
       state.xHandle = null;
+      state.avatarUrl = null;
       if (CHAIN) {
         forgetInventory();
         replaceSave(freshSave(Date.now()));

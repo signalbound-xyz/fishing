@@ -992,13 +992,6 @@
   .hunt-go {
     width: 100%;
   }
-  .topnav {
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-  .topnav a {
-    white-space: nowrap;
-  }
 }
 
 /* ------------------------------------------------------------ the hunt in full: where it stands, your setup, one action */

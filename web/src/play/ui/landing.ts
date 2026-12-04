@@ -14,10 +14,8 @@ import { h, icon, mount, sigOf } from '../../ui/dom';
 import { fishSprite } from '../fishSprite';
 import { HUNT_DEPLOYED, hunts, statusNow } from '../hunt';
 import { CHAIN } from '../ops';
-import { onTimeChange } from '../../daytime';
 import { rarityTag } from './fmt';
-import { onSoundControl, soundControl } from './soundControl';
-import { timeSwitch } from './timeSwitch';
+import { onUtilChange, quickMute, settingsButton } from './settingsMenu';
 
 /** The landing is the address with no page in it; the pond is `#/`. */
 export const atLanding = (): boolean => location.hash === '' || location.hash === '#';
@@ -234,13 +232,17 @@ export function initLanding(host: HTMLElement, connect: ((page: string) => void)
       h('span', { class: 'ld-note', text: CHAIN ? 'Runs on Fluent Testnet · sign in with a Fluent ID or your wallet' : 'Local game · no wallet needed' }),
     ),
   );
-  // the same switches as in the game's header: the scene and the page below follow the light at once, and the
-  // sound is one setting for the whole site
-  const time = h('div', { class: 'ld-time' });
-  const tools = (): void => time.replaceChildren(timeSwitch(), soundControl('landing'));
+  // the same two utilities as in the game's header, and the same Settings behind the gear: the scene and the page
+  // below follow the light at once, and the sound is one setting for the whole site
+  const time = h('div', { class: 'ld-time header-utils', attrs: { role: 'group', 'aria-label': 'Sound and settings' } });
+  const tools = (): void => {
+    // the keyboard stays on the button whose press caused the redraw
+    const at = time.contains(document.activeElement) ? [...time.children].indexOf(document.activeElement as Element) : -1;
+    time.replaceChildren(quickMute('landing'), settingsButton('landing'));
+    if (at >= 0) (time.children[at] as HTMLElement | undefined)?.focus({ preventScroll: true });
+  };
   tools();
-  onTimeChange(tools);
-  onSoundControl(tools);
+  onUtilChange(tools);
   top.append(time);
   const below = h('div', { class: 'ld-below' });
   host.append(top, below);

@@ -29,12 +29,16 @@ export interface Route {
   hash: string;
 }
 
-export const NAV: readonly { id: NavId; label: string; short?: string; href: string; title: string }[] = [
-  { id: 'pond', label: 'Pond', href: '#/', title: 'Fishing, your keepnet, the daily challenges and the collection' },
-  { id: 'hunt', label: 'Season Hunt', short: 'Hunt', href: '#/hunt', title: 'The seasonal competition and its BLEND prizes' },
-  { id: 'tackle', label: 'Tackle', href: '#/tackle', title: 'Rods, lures, upgrades and PEARL' },
-  { id: 'ranks', label: 'Ranks', href: '#/ranks', title: 'The community leaderboard of the week' },
-  { id: 'room', label: 'My Room', href: '#/room', title: 'Your Trophy Room and your fishing statistics' },
+/**
+ * `label` is the word in the navigation, kept short so five of them fit beside the game's numbers; `name` is what
+ * the destination is called in full, on its own page and to a screen reader.
+ */
+export const NAV: readonly { id: NavId; label: string; name: string; href: string; title: string }[] = [
+  { id: 'pond', label: 'Pond', name: 'Pond', href: '#/', title: 'Fishing, your keepnet, the daily challenges and the collection' },
+  { id: 'hunt', label: 'Hunt', name: 'Season Hunt', href: '#/hunt', title: 'The seasonal competition and its BLEND prizes' },
+  { id: 'tackle', label: 'Tackle', name: 'Tackle', href: '#/tackle', title: 'Rods, lures, upgrades and PEARL' },
+  { id: 'ranks', label: 'Ranks', name: 'Ranks', href: '#/ranks', title: 'The community leaderboard of the week' },
+  { id: 'room', label: 'My Room', name: 'My Room', href: '#/room', title: 'Your Trophy Room and your fishing statistics' },
 ];
 
 const PAGES: Record<string, { page: Page; nav: NavId | null }> = {

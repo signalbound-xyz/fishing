@@ -45,7 +45,7 @@ compute a recording that lands the fish) and the randomness review are in
 ```sh
 pnpm install
 pnpm dev          # http://localhost:5180
-pnpm test         # unit tests of the game rules (vitest)
+pnpm test         # unit tests of the game rules, and the header on a page (vitest; the files that need a page run under happy-dom)
 pnpm sim          # balance simulation, rewrites BALANCE.md
 pnpm sim:audit    # balance audit and experiments, rewrites BALANCE_AUDIT.md
 pnpm sim:daily    # what a day's three challenges cost, rewrites the table in DAILY_CHALLENGES.md
@@ -127,9 +127,10 @@ buy tackle → rarer fish, new waters.
 - **Sound**: casting, the float landing, a bite, the hook, the reel and the line under load, a snapped line, a
   fish gone on a slack one, a catch (richer for a Legendary or Mythic fish), a Season Hunt win that has become
   final. The sounds follow the game's own events (the scene's phases, the fight's needle), never a timer of their
-  own, and are presentation only: nothing in the game waits for them. The speaker beside the time-of-day switch
-  (the game's header and the landing page) mutes; the button next to it opens the volume and the optional pond
-  ambience (off by default). The setting is one for the site, kept in the browser (`fishing.sound`). The landing
+  own, and are presentation only: nothing in the game waits for them. The speaker at the right of the game's
+  header and of the landing page mutes with one press; the gear next to it opens Settings, with the volume and
+  the optional pond ambience (off by default). The setting is one for the site, kept in the browser
+  (`fishing.sound`). The landing
   page's demonstration cast is heard too. A browser lets a page make sound only once its visitor has pressed
   something on it, so on a first visit the sound starts with the first click, tap or key; where the browser
   already allows the site to play, it starts at once. Code: `src/audio/`; the
@@ -230,18 +231,52 @@ deployed on this network.
 - Odds are "1 in N" for a cast, computed with the contract's arithmetic (`src/game/hunt.ts`). The page does not
   show a chance of winning the season.
 
+## The header
+
+Three groups, left to right (`play/ui/header.ts`, `styles/header.css`):
+
+| Group | What is in it | Code |
+| --- | --- | --- |
+| Brand and navigation | the logo and the five destinations: **Pond, Hunt, Tackle, Ranks, My Room** | `play/routes.ts` (`NAV`) |
+| Game HUD | level with its XP bar, PEARL, energy with its bar and timer, Refill while the energy is not full | `play/ui/hud.ts`, `game/hud.ts` |
+| Utilities | a speaker that mutes, a gear that opens Settings, the account button (or **Connect with Fluent** for a visitor) | `play/ui/settingsMenu.ts`, `play/ui/accountMenu.ts` |
+
+- **Navigation.** "Hunt" is the short label of Season Hunt in the navigation only: the page, its title and what
+  a screen reader says keep the full name. The open page is marked (`aria-current`); My Room stays lit on My
+  Stats. None of the five is behind a menu.
+- **HUD.** The numbers keep their place while they change. A PEARL balance of 100,000 or more is shortened
+  (`123.4K`, `1.23M`; cut off, never rounded up) and the exact number is in the hint and in the accessible name.
+  Refill asks for confirmation with the price, waits for its transaction, and is disabled with the reason when
+  there is not enough PEARL. While the account is being read, the same boxes are drawn blank (`aria-busy`). On
+  the contracts, with nobody signed in, there is no HUD.
+- **Settings** (the gear): the time of day (Auto, Morning, Day, Evening, Night) and the sound (mute, volume, the
+  ambience). It keeps nothing itself: the time of day is `daytime.ts` (`fishing.time`), the sound is
+  `audio/settings.ts` (`fishing.sound`), so the landing page and the game show and change the same preferences
+  through the same two buttons.
+- **Account menu**: the picture of the linked X account when Fluent Connect reports one (a neutral angler
+  otherwise, and when the picture does not load), the X handle when there is one, the short address, the kind of
+  account (Fluent ID or External wallet); then My Room, My Stats, Manage account (opens the Fluent account),
+  Copy wallet address, View on X (only with a linked handle), View in block explorer, and Log out, set apart.
+  What it shows is `game/accountMenu.ts`. It is drawn from the sign-in as it is at that moment: it closes when
+  the account changes, and a closed menu holds nothing, so nothing of the last player stays on the page.
+- **Menus** (`ui/popover.ts`, rules in `ui/popoverRules.ts`): one panel per menu, appended to the page and placed
+  under its button, so a redraw of the header (energy, balances, a transaction) never closes a menu or takes
+  the slider out of the hand. One menu is open at a time. It closes on a press outside, on Escape (the keyboard
+  returns to its button), when the keyboard leaves it, and when the page changes. Space and Enter pressed inside
+  a menu do not reach the pond, where they hook and reel.
+- **Widths.** One row from 981 px; two rows (navigation under the rest) from 681 to 980 px; three rows on a
+  phone (brand and utilities, the HUD, the five destinations as equal cells). On a phone the header scrolls away
+  with the page: nothing is pinned over the water, the cast button or the tension gauge.
+
 ## Navigation and routes
 
-Five places in the header, on every width: **Pond | Season Hunt | Tackle | Ranks | My Room** (the label is "Hunt"
-where the long one does not fit). On a phone they are one row of five equal cells inside the header, which
-scrolls away with the page: nothing is pinned over the water, the cast button or the tension gauge, and there is
-no menu to open first. The rules are pure and tested (`play/routes.ts`, `play/routes.test.ts`); `play/app.ts`
-only applies them.
+The five places of the header: **Pond | Hunt (Season Hunt) | Tackle | Ranks | My Room**, on every width. The
+rules are pure and tested (`play/routes.ts`, `play/routes.test.ts`); `play/app.ts` only applies them.
 
 | Route | Page | Lit in the header |
 | --- | --- | --- |
 | `#/` | the pond, with Keepnet, Daily, Collection | Pond |
-| `#/hunt` | Season Hunt | Season Hunt |
+| `#/hunt` | Season Hunt | Hunt |
 | `#/tackle` | the tackle shop | Tackle |
 | `#/ranks` | the weekly Leaderboard | Ranks |
 | `#/room` | My Room: Trophy Room | My Room |
@@ -463,14 +498,16 @@ src/play/              the local game's shell
   pending.ts, claims.ts  actions on their way (a claim is sent once, its button waits)
   prefs.ts             on the contracts: where the saved fish (the Trophy Room) are kept (per chain and account)
   coach.ts             first-time hints: which one is due, and what this browser remembers of them
-  ui/*.ts              pond, keepnet, daily, collection (its three sections: species with mastery, trophies = the special fish, achievements), header, prize (the bottle reveal), myRoom (the header and tabs of My Room), trophyRoom (the owner's room and the wall both rooms share), profile (My Stats), weekLog (the player's week), ranks (the Leaderboard), hunt (the Season Hunt page and the pond strip), stats (debug telemetry)
+  ui/*.ts              pond, keepnet, daily, collection (its three sections: species with mastery, trophies = the special fish, achievements), header (with hud, settingsMenu and accountMenu: see "The header"), prize (the bottle reveal), myRoom (the header and tabs of My Room), trophyRoom (the owner's room and the wall both rooms share), profile (My Stats), weekLog (the player's week), ranks (the Leaderboard), hunt (the Season Hunt page and the pond strip), stats (debug telemetry)
   ui/angler.ts         an angler's public Trophy Room (`#/angler/0x…`), open without a sign-in; ui/accountLink.ts is how every page names an account
   roomSync.ts, room.ts the Trophy Room kept onchain for the account: the sync engine (pure, tested against a model of the contract) and its wiring to the wallet and the chain (TROPHY_ROOM.md)
 src/game/room.ts       the rules of a Trophy Room shared by the page and the share pages: designs and their unlocks, the list of saved fish, what a visitor is shown
 src/roomRead.ts        a room read from the chain: the TrophyRooms contract and the game's lens
 src/game/fishPixels.ts the pixel art of a fish as plain data: the page draws SVG from it, the share picture a PNG
-src/style.css          the base, the header, the pond and its panels, the tackle page
-src/styles/*.css       the rest, in load order: tokens (the four palettes, before style.css), stats, hunt, landing, collection, room (the room's desk, its designs, the public page), myroom (the five-place navigation, My Room, My Stats, the Leaderboard), onboarding, responsive (touch and phone rules of the minigame)
+src/style.css          the base, the header's bar, the pond and its panels, the tackle page
+src/styles/*.css       the rest, in load order: tokens (the four palettes, before style.css), stats, hunt, landing, collection, room (the room's desk, its designs, the public page), myroom (My Room, My Stats, the Leaderboard), header (the header's three groups, the menus, its widths), onboarding, responsive (touch and phone rules of the minigame)
+src/game/hud.ts, accountMenu.ts  the header's numbers as text, and the account menu as data (pure)
+src/ui/popover.ts      the header's menus on the page; popoverRules.ts is the part of them that needs no page
 src/telemetry/         telemetry format, recorder and summary: pure, no DOM
 src/server/            the daily reward verifier: the check (dailyReward.ts), the chain reads (chain.ts), HTTP (http.ts)
                        the keeper: the pass (keeper.ts), the chain and drand (keeperChain.ts), HTTP (keeperHttp.ts)

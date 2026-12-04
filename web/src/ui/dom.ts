@@ -176,6 +176,12 @@ const ICONS: Record<string, [number, number, string]> = {
   'volume-2': [9, 9, '0,3,2,3,--text-2;2,2,1,5,--text-2;3,1,1,7,--text-2;5,3,1,3,--accent-hi;6,1,1,1,--accent-hi;7,2,1,5,--accent-hi;6,7,1,1,--accent-hi'],
   'volume-x': [9, 9, '0,3,2,3,--muted;2,2,1,5,--muted;3,1,1,7,--muted;5,3,1,1,--danger-hi;7,3,1,1,--danger-hi;6,4,1,1,--danger-hi;5,5,1,1,--danger-hi;7,5,1,1,--danger-hi'],
   caret: [5, 3, '0,0,5,1,--muted;1,1,3,1,--muted;2,2,1,1,--muted'],
+  // the header's utilities (9×9): a gear for Settings, and a neutral angler (hat, face, shoulders) for an account
+  // that has no picture of its own
+  gear: [9, 9, '4,0,1,1,--text-2;4,8,1,1,--text-2;0,4,1,1,--text-2;8,4,1,1,--text-2;1,1,1,1,--text-2;7,1,1,1,--text-2;1,7,1,1,--text-2;7,7,1,1,--text-2;3,1,3,1,--text-2;2,2,5,1,--text-2;1,3,2,3,--text-2;6,3,2,3,--text-2;2,6,5,1,--text-2;3,7,3,1,--text-2;4,4,1,1,--accent-hi'],
+  angler: [9, 9, '3,0,3,1,--accent;2,1,5,1,--accent;1,2,7,1,--accent-hi;3,3,3,2,--text-2;2,6,5,1,--muted;1,7,7,2,--muted'],
+  // PEARL (7×7): a round pearl with its light
+  pearl: [7, 7, '2,0,3,1,--pearl;1,1,5,1,--pearl;0,2,7,3,--pearl;1,5,5,1,--pearl;2,6,3,1,--pearl;2,2,1,1,--text;5,4,1,1,--bg-deep'],
 };
 
 export function icon(name: keyof typeof ICONS, label?: string): SVGSVGElement {

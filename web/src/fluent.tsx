@@ -28,6 +28,8 @@ export interface FluentAccountState {
   kind?: 'smart' | 'eoa';
   /** The handle of the X account linked to the signed-in person, without the @; absent when there is none. */
   xHandle?: string;
+  /** The picture of that X account, as the widget shows it; absent for an External wallet or when there is none. */
+  avatarUrl?: string;
 }
 
 const APP_ID: string | undefined = import.meta.env.VITE_FLUENT_APP_ID;
@@ -69,7 +71,7 @@ function normStatus(s: string): FluentAccountState['status'] {
 
 function Bridge({ onChange }: { onChange: (s: FluentAccountState) => void }) {
   const ctx = useFluentWidget();
-  const { status, widget, openConnect, openAccount, disconnect, userXHandle } = ctx;
+  const { status, widget, openConnect, openAccount, disconnect, userXHandle, userAvatarUrl } = ctx;
   const address = widget.account.address as Address | undefined;
   const kind = widget.account.type === 'smart' || widget.account.type === 'eoa' ? widget.account.type : undefined;
 
@@ -89,8 +91,8 @@ function Bridge({ onChange }: { onChange: (s: FluentAccountState) => void }) {
 
   useEffect(() => {
     const st = normStatus(status);
-    onChange({ status: st, address: st === 'connected' ? address : undefined, kind, xHandle: st === 'connected' ? userXHandle : undefined });
-  }, [status, address, kind, userXHandle, onChange]);
+    onChange({ status: st, address: st === 'connected' ? address : undefined, kind, xHandle: st === 'connected' ? userXHandle : undefined, avatarUrl: st === 'connected' ? userAvatarUrl : undefined });
+  }, [status, address, kind, userXHandle, userAvatarUrl, onChange]);
   return null;
 }
 

@@ -20,7 +20,7 @@ describe('tournaments, retired', () => {
     // the header draws its links from the route table and from nothing else
     expect(header).toContain("h('nav', { class: 'topnav', attrs: { 'aria-label': 'Pages' } }, links)");
     expect(header).toContain('NAV.map(');
-    expect(NAV.find((n) => n.id === 'hunt')).toMatchObject({ label: 'Season Hunt', href: '#/hunt' });
+    expect(NAV.find((n) => n.id === 'hunt')).toMatchObject({ label: 'Hunt', name: 'Season Hunt', href: '#/hunt' });
     expect(NAV.some((n) => n.href === '#/cup' || /tournament/i.test(n.label))).toBe(false);
   });
 
@@ -110,13 +110,14 @@ describe('the pages of the game', () => {
   it('has five destinations, in their order', () => {
     expect(NAV.map((n) => [n.id, n.label, n.href])).toEqual([
       ['pond', 'Pond', '#/'],
-      ['hunt', 'Season Hunt', '#/hunt'],
+      ['hunt', 'Hunt', '#/hunt'],
       ['tackle', 'Tackle', '#/tackle'],
       ['ranks', 'Ranks', '#/ranks'],
       ['room', 'My Room', '#/room'],
     ]);
-    // a narrow header has a short word for the long one
-    expect(NAV.find((n) => n.id === 'hunt')?.short).toBe('Hunt');
+    // the navigation says "Hunt"; the destination keeps its full name, on its page and for a screen reader
+    expect(NAV.find((n) => n.id === 'hunt')?.name).toBe('Season Hunt');
+    expect(TITLES.hunt).toBe('Season Hunt · Onchain Fishing');
   });
 
   it('opens each page at its address, and lights its item of the navigation', () => {

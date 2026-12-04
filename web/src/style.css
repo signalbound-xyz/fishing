@@ -309,13 +309,6 @@ body {
   gap: 10px;
   flex-wrap: wrap;
 }
-.stats {
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  gap: 20px;
-  flex-wrap: wrap;
-}
 .stat {
   display: flex;
   flex-direction: column;
@@ -335,23 +328,6 @@ body {
 }
 .stat .v.pearl {
   color: var(--pearl);
-}
-.stat.who {
-  flex-direction: row;
-  align-items: center;
-  gap: 8px;
-}
-.addr {
-  font: 500 13px/1 var(--font-body);
-  font-variant-numeric: tabular-nums;
-  color: var(--text-2);
-  cursor: copy;
-}
-.addr:hover {
-  color: var(--text);
-}
-.energy {
-  min-width: 150px;
 }
 .regen {
   font: 600 11px/1 var(--font-body);
@@ -1133,71 +1109,6 @@ div.item {
     gap: 12px;
     position: static;
   }
-  .stats {
-    margin-left: 0;
-    gap: 12px 16px;
-    width: 100%;
-  }
-  .stat.who {
-    order: -2;
-    flex: 1 1 auto;
-  }
-  .stats > .btn {
-    order: -1;
-  }
-  .energy {
-    min-width: 0;
-    flex: 1 1 140px;
-  }
-  .connect {
-    margin-left: 0;
-    width: 100%;
-  }
-  .hide-sm {
-    display: none;
-  }
-  .layout {
-    padding: 14px 12px;
-    gap: 16px;
-  }
-  .col-left {
-    gap: 16px;
-  }
-  .col-right {
-    padding: 12px;
-  }
-  .controls {
-    padding: 12px;
-  }
-  .scene {
-    height: 320px;
-  }
-  .reveal {
-    padding: 10px 12px 12px;
-  }
-  .reveal-img {
-    width: 72px;
-    height: 72px;
-  }
-  .reveal-title {
-    font-size: 18px;
-  }
-  .btn-cast {
-    width: 100%;
-  }
-  .grid {
-    grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
-    gap: 10px;
-  }
-  .spot,
-  .rod {
-    flex: 1 1 calc(50% - 10px);
-  }
-  .tab {
-    padding: 10px 8px 11px;
-    letter-spacing: 0.06em;
-    font-size: 11px;
-  }
   .board th,
   .board td {
     padding: 7px 6px;
@@ -1559,11 +1470,6 @@ div.item {
 }
 
 @media (max-width: 720px) {
-  .topnav {
-    order: 3;
-    width: 100%;
-    margin-left: 0;
-  }
   .tk-lo-grid {
     grid-template-columns: 1fr;
   }
@@ -2954,44 +2860,6 @@ div.item {
   transition: left 50ms linear, width 50ms linear;
 }
 
-/* ============================================================ time of day switch (header) */
-.time-switch {
-  display: flex;
-  gap: 2px;
-  padding: 2px;
-  background: var(--bg-deep);
-  box-shadow: inset 0 0 0 1px var(--line-soft);
-}
-.time-btn {
-  display: grid;
-  place-items: center;
-  min-width: 28px;
-  height: 26px;
-  padding: 0 6px;
-  border: 0;
-  border-radius: 0;
-  background: none;
-  color: var(--muted);
-  cursor: pointer;
-}
-.time-btn:hover {
-  background: var(--panel-2);
-  color: var(--text);
-}
-.time-btn.active {
-  background: var(--panel);
-  color: var(--accent-hi);
-  box-shadow: inset 0 0 0 1px var(--line), inset 0 -2px 0 var(--accent);
-}
-.time-btn .pxi {
-  width: 18px;
-  height: 18px;
-}
-.time-auto {
-  font: 600 11px/1 var(--font-body);
-  letter-spacing: 0.02em;
-}
-
 /* ============================================================ a locked water, previewed in the scene */
 .scene-lock {
   position: absolute;
@@ -3209,10 +3077,10 @@ div.item {
   opacity: 1;
   filter: none;
 }
-.stats .segbar.skel {
+.hud .segbar.skel {
   background: var(--bg-deep) !important;
 }
-.stats .segbar.skel > * {
+.hud .segbar.skel > * {
   visibility: visible;
 }
 .sk-box {
@@ -3948,40 +3816,10 @@ button.link {
   }
 }
 
-/* ============================================================ sound control (header, landing) */
-.header-tools {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.sound-btn.off {
-  color: var(--dim);
-}
-.sound-more {
-  min-width: 18px;
-  padding: 0 4px;
-}
-.sound-more .pxi {
-  width: 10px;
-  height: 6px;
-}
-.sound-btn:focus-visible,
-.sound-more:focus-visible,
+/* ============================================================ sound rows of Settings (ui/settingsMenu.ts) */
 .sound-range:focus-visible {
   outline: 2px solid var(--accent-hi);
   outline-offset: 1px;
-}
-/* one panel for the page, placed under the control that opened it (soundControl.ts) */
-.sound-pop {
-  position: fixed;
-  z-index: 60;
-  display: grid;
-  gap: 10px;
-  width: min(236px, calc(100vw - 16px));
-  padding: 12px;
-  background: var(--panel);
-  color: var(--text);
-  box-shadow: 0 0 0 2px var(--line), 0 4px 0 2px var(--bg-deep);
 }
 .sound-row {
   display: grid;
@@ -4000,7 +3838,7 @@ button.link {
   font-variant-numeric: tabular-nums;
   color: var(--accent-hi);
 }
-.sound-pop.muted-now .sound-value {
+.pop.muted-now .sound-value {
   color: var(--muted);
 }
 .sound-amb {
@@ -4054,9 +3892,9 @@ button.link {
   background: var(--accent);
   box-shadow: inset 0 -2px 0 var(--bg-deep), 0 0 0 1px var(--bg-deep);
 }
-.sound-pop.muted-now .sound-range::-webkit-slider-thumb {
+.pop.muted-now .sound-range::-webkit-slider-thumb {
   background: var(--muted);
 }
-.sound-pop.muted-now .sound-range::-moz-range-thumb {
+.pop.muted-now .sound-range::-moz-range-thumb {
   background: var(--muted);
 }
