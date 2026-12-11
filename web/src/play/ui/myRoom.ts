@@ -19,6 +19,9 @@ import { CHAIN, playerRead, playerVerified } from '../ops';
 import { roomHash, roomSync } from '../room';
 import { getSave, rev } from '../state';
 import { copyLabel, copyRoomLink, renderRoom, roomSig, roomStatus, savedCount } from './trophyRoom';
+import { button, linkButton } from '../../ui/button';
+import { badge } from '../../ui/badge';
+import { tabs } from '../../ui/tabs';
 
 export type MyPage = 'room' | 'stats';
 
@@ -26,11 +29,17 @@ export type MyPage = 'room' | 'stats';
 export const personalSig = (): unknown => [state.wallet?.address, nameSig(), CHAIN ? roomSync.view() : null, copyLabel()];
 
 /** The two pages of My Room, as tabs. The one that is open is marked for assistive technology. */
-function tabs(active: MyPage): HTMLElement {
+function pageTabs(active: MyPage): HTMLElement {
   const n = savedCount();
-  const tab = (id: MyPage, text: string, href: string, count = ''): HTMLElement =>
-    h('a', { class: `me-tab${active === id ? ' active' : ''}`, attrs: { href, ...(active === id ? { 'aria-current': 'page' } : {}) } }, text, count ? h('span', { class: 'chip-n', text: count }) : null);
-  return h('nav', { class: 'me-tabs', attrs: { 'aria-label': 'My Room' } }, tab('room', 'Trophy Room', '#/room', n ? String(n) : ''), tab('stats', 'My Stats', '#/profile'));
+  return tabs({
+    label: 'My Room',
+    items: [
+      { id: 'room', label: 'Trophy Room', href: '#/room', count: n ? String(n) : '' },
+      { id: 'stats', label: 'My Stats', href: '#/profile' },
+    ],
+    active,
+    class: 'me-tabs',
+  });
 }
 
 /**
@@ -60,9 +69,9 @@ export function personalHead(active: MyPage, rerender: () => void): HTMLElement[
           ? h(
               'div',
               { class: 'me-facts' },
-              h('span', { class: 'badge', text: `Level ${levelOf(s.xp)}` }),
-              h('span', { class: 'badge badge-on', text: masterySummary(allMastery(s.dex)).title, title: 'Your water mastery: what you have explored, landed and mastered across the waters. See Collection for each water.' }),
-              w || !CHAIN ? h('span', { class: `me-room ${status.cls}`, title: status.title }, h('span', { class: 'k', text: 'Trophy Room' }), status.text) : null,
+              badge(`Level ${levelOf(s.xp)}`),
+              badge(masterySummary(allMastery(s.dex)).title, { tone: 'ok', title: 'Your water mastery: what you have explored, landed and mastered across the waters. See Collection for each water.' }),
+              w || !CHAIN ? badge(status.text, { tone: status.cls === 'warn' ? 'danger' : status.cls === 'public' ? 'accent' : 'neutral', title: status.title, class: 'me-room' }, h('span', { class: 'k', text: 'Trophy Room ' })) : null,
             )
           : null,
       ),
@@ -70,12 +79,12 @@ export function personalHead(active: MyPage, rerender: () => void): HTMLElement[
         ? h(
             'div',
             { class: 'me-share' },
-            h('button', { class: 'btn btn-sm btn-primary', text: copyLabel('Copy room link'), title: 'The link to your public Trophy Room, to share', attrs: { type: 'button', id: 'me-copy' }, onclick: () => copyRoomLink(rerender) }),
-            h('a', { class: 'btn btn-sm', text: 'View as a visitor', attrs: { href: roomHash(w.address) } }),
+            button({ text: copyLabel('Copy room link'), variant: 'primary', size: 'sm', title: 'The link to your public Trophy Room, to share', id: 'me-copy', onclick: () => copyRoomLink(rerender) }),
+            linkButton({ href: roomHash(w.address), text: 'View as a visitor', size: 'sm' }),
           )
         : null,
     ),
-    tabs(active),
+    pageTabs(active),
   ];
 }
 
@@ -83,7 +92,7 @@ export function personalHead(active: MyPage, rerender: () => void): HTMLElement[
 export function personalSkeleton(active: MyPage, label: string): HTMLElement[] {
   return [
     h('header', { class: 'me-head', attrs: { 'aria-busy': 'true', 'aria-label': label, role: 'status' } }, h('div', { class: 'me-who' }, h('h1', { class: 'me-name' }, blank('0x0000…0000')), h('div', { class: 'me-facts' }, blank('Level 00'), blank('Explorer of 0 waters')))),
-    tabs(active),
+    pageTabs(active),
   ];
 }
 

@@ -10,9 +10,10 @@ import { audio, soundSettings } from '../../audio';
 import { silent } from '../../audio/settings';
 import { TIME_SETTINGS, onTimeChange, setTimeSetting, timeOfDay, timeSetting, type TimeSetting } from '../../daytime';
 import { emit } from '../../store';
-import { h, icon, setTip } from '../../ui/dom';
+import { h, icon } from '../../ui/dom';
+import { checkbox, slider as rangeSlider } from '../../ui/field';
 import { definePop, onPopChange, popButton, popSig } from '../../ui/popover';
-import { stepIndex } from '../../ui/popoverRules';
+import { segmented } from '../../ui/tabs';
 
 const listeners = new Set<() => void>();
 /** Called when the buttons have to be drawn again: a setting changed, or the panel opened or closed. */
@@ -29,7 +30,9 @@ export const utilSig = (): string => {
 // ------------------------------------------------------------------ the panel
 
 let built = false;
-let timeBtns: { id: TimeSetting; el: HTMLButtonElement; art: HTMLElement }[] = [];
+let times: { el: HTMLElement; set: (value: TimeSetting | null) => void };
+/** "Auto" wears the light the clock gives it right now. */
+let autoArt: HTMLElement;
 let muteBtn: HTMLButtonElement;
 let muteArt: HTMLElement;
 let muteText: HTMLElement;
@@ -40,16 +43,8 @@ let panel: HTMLElement | null = null;
 
 function paint(): void {
   if (!built || !panel) return;
-  const chosen = timeSetting();
-  for (const b of timeBtns) {
-    const on = b.id === chosen;
-    b.el.classList.toggle('active', on);
-    b.el.setAttribute('aria-checked', String(on));
-    // only the chosen one is a stop for Tab: the arrows walk the rest
-    b.el.tabIndex = on ? 0 : -1;
-    // "Auto" wears the light the clock gives it right now
-    if (b.id === 'auto') b.art.replaceChildren(icon(timeOfDay()));
-  }
+  times.set(timeSetting());
+  autoArt.replaceChildren(icon(timeOfDay()));
   const s = soundSettings.get();
   const off = silent(s);
   const pct = Math.round(s.volume * 100);
@@ -67,20 +62,13 @@ function paint(): void {
 
 function build(el: HTMLElement): void {
   panel = el;
-  timeBtns = TIME_SETTINGS.map((t) => {
-    const art = h('span', { class: 'set-time-art', attrs: { 'aria-hidden': 'true' } }, t.id === 'auto' ? icon(timeOfDay()) : icon(t.id));
-    const btn = h('button', { class: 'set-time', attrs: { type: 'button', role: 'radio', 'aria-checked': 'false', 'data-time': t.id }, onclick: () => setTimeSetting(t.id) }, art, h('span', { class: 'set-time-name', text: t.label }));
-    setTip(btn, t.hint);
-    return { id: t.id, el: btn, art };
-  });
-  const times = h('div', { class: 'set-times', attrs: { role: 'radiogroup', 'aria-label': 'Time of day' } }, ...timeBtns.map((b) => b.el));
-  // the arrows move along the five and choose, as in any group of radio buttons
-  times.addEventListener('keydown', (e) => {
-    const to = stepIndex(timeBtns.findIndex((b) => b.el === document.activeElement), timeBtns.length, e.key);
-    if (to === null) return;
-    e.preventDefault();
-    setTimeSetting(timeBtns[to].id);
-    timeBtns[to].el.focus();
+  autoArt = h('span', { class: 'set-auto-art' }, icon(timeOfDay()));
+  times = segmented({
+    label: 'Time of day',
+    options: TIME_SETTINGS.map((t) => ({ value: t.id, label: t.label, title: t.hint, art: t.id === 'auto' ? autoArt : icon(t.id) })),
+    value: timeSetting(),
+    onpick: setTimeSetting,
+    class: 'set-times',
   });
 
   muteArt = h('span', { class: 'set-mute-art', attrs: { 'aria-hidden': 'true' } });
@@ -99,29 +87,27 @@ function build(el: HTMLElement): void {
     muteArt,
     muteText,
   );
-  slider = h('input', { class: 'sound-range', attrs: { type: 'range', min: '0', max: '100', step: '5', 'aria-label': 'Volume' } });
-  valueEl = h('output', { class: 'sound-value' });
-  ambienceBox = h('input', { attrs: { type: 'checkbox' } });
-  slider.addEventListener('input', () => soundSettings.setVolume(Number(slider.value) / 100));
   // the level is heard when the slider is let go
-  slider.addEventListener('change', () => void audio.play('splash'));
-  ambienceBox.addEventListener('change', () => soundSettings.setAmbience(ambienceBox.checked));
+  slider = rangeSlider({ label: 'Volume', min: 0, max: 100, step: 5, oninput: (v) => soundSettings.setVolume(v / 100), onchange: () => void audio.play('splash') });
+  valueEl = h('output', { class: 'sound-value' });
+  const ambience = checkbox({
+    label: 'Water & nature ambience',
+    title: 'Quiet water and a bird now and then while you are at the pond. Off unless you turn it on.',
+    class: 'sound-amb',
+    onchange: (on) => soundSettings.setAmbience(on),
+  });
+  ambienceBox = ambience.input;
 
   el.replaceChildren(
     h('div', { class: 'pop-title', text: 'Settings' }),
-    h('div', { class: 'set-group' }, h('div', { class: 'set-k', text: 'Time of day' }), times),
+    h('div', { class: 'set-group' }, h('div', { class: 'set-k', text: 'Time of day' }), times.el),
     h(
       'div',
       { class: 'set-group' },
       h('div', { class: 'set-k', text: 'Sound' }),
       muteBtn,
       h('label', { class: 'sound-row' }, h('span', { class: 'sound-k', text: 'Volume' }), slider, valueEl),
-      h(
-        'label',
-        { class: 'sound-row sound-amb', title: 'Quiet water and a bird now and then while you are at the pond. Off unless you turn it on.' },
-        ambienceBox,
-        h('span', { class: 'sound-k', text: 'Water & nature ambience' }),
-      ),
+      ambience.el,
     ),
   );
   built = true;
@@ -135,7 +121,7 @@ definePop({
     if (!built) build(el);
     paint();
   },
-  first: () => timeBtns.find((b) => b.id === timeSetting())?.el ?? null,
+  first: () => times.el.querySelector<HTMLElement>('.seg-opt.active'),
 });
 
 function changed(): void {

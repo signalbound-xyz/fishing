@@ -32,6 +32,8 @@ import { replaceSave } from './state';
 import { freshSave } from '../game/save';
 import { cleanHandle } from '../game/accountName';
 import { safeAvatar } from '../game/accountMenu';
+import { linkButton } from '../ui/button';
+import { setActiveTab, tabs } from '../ui/tabs';
 
 const app = document.getElementById('app')!;
 
@@ -72,7 +74,8 @@ let tab: Tab = (() => {
     return 'inv';
   }
 })();
-const tabBtns = TABS.map(([k, label]) => h('button', { class: 'tab', text: label, attrs: { role: 'tab', 'data-tab': k }, onclick: () => selectTab(k) }));
+const tabRow = tabs({ label: 'Your catch, the day and the collection', items: TABS.map(([k, label]) => ({ id: k, label })), active: null, onpick: (k) => selectTab(k), class: 'tabs-fill' });
+const tabBtns = [...tabRow.querySelectorAll<HTMLElement>('.tab')];
 /** The Daily tab carries the day's count, so it can be read without opening it. */
 const dailyTab = tabBtns[TABS.findIndex(([k]) => k === 'daily')];
 let dailyTabText = '';
@@ -106,7 +109,7 @@ function selectTab(k: Tab): void {
   } catch {
     /* a remembered tab is a convenience only */
   }
-  tabBtns.forEach((b) => b.classList.toggle('active', b.dataset.tab === k));
+  setActiveTab(tabRow, k);
   // on a narrow column keep the chosen tab in sight
   const btn = tabBtns.find((b) => b.dataset.tab === k);
   const nav = btn?.parentElement;
@@ -131,7 +134,7 @@ const lostEl = h(
     { class: 'card ang-notice' },
     h('h1', { text: 'This page does not exist' }),
     h('p', { class: 'muted', text: 'The address names no page of the game. Check the link you followed, or go back to the water.' }),
-    h('a', { class: 'btn btn-primary', text: 'Back to the pond', attrs: { href: '#/' } }),
+    linkButton({ href: '#/', text: 'Back to the pond', variant: 'primary' }),
   ),
 );
 const anglerEl = h('main', { class: 'angler hidden' });
@@ -139,7 +142,7 @@ const pondEl = h(
   'main',
   { class: 'layout' },
   h('div', { class: 'col-left' }, sceneEl, controlsEl),
-  h('div', { class: 'col-right card' }, h('nav', { class: 'tabs', attrs: { role: 'tablist' } }, tabBtns), ...Object.values(panels)),
+  h('div', { class: 'col-right card' }, tabRow, ...Object.values(panels)),
 );
 
 app.append(

@@ -32,6 +32,11 @@ import { roomHash, roomLink, roomSync } from '../room';
 import type { RoomView } from '../roomSync';
 import { getSave } from '../state';
 import { pearl, qualityTag, rarityTag } from './fmt';
+import { button, linkButton } from '../../ui/button';
+import { badge } from '../../ui/badge';
+import { foldHead } from '../../ui/fold';
+import { modalRows, openModal } from '../../ui/modal';
+import { emptyNote } from '../../ui/panel';
 
 // ------------------------------------------------------------------ what a frame shows
 
@@ -86,35 +91,24 @@ export function openTrophy(t: Trophy): void {
   const sp = SPECIES[t.speciesId];
   const where = LOCATIONS[t.locationId]?.name ?? 'Unknown waters';
   const url = CHAIN ? nftUrl(t.id) : null;
-  const row = (k: string, ...v: (Node | string | null)[]): HTMLElement => h('div', null, h('dt', { text: k }), h('dd', null, ...v));
-  const dialog: HTMLDialogElement = h(
-    'dialog',
-    { class: `confirm trophy-dialog ${RARITY_CLASS[t.rarity]}`, attrs: { 'aria-label': `${sp.name}, ${fmtWeight(t.weight)}` } },
-    h('div', { class: 'confirm-title', text: sp.name }),
-    fishArt(t.speciesId, { cls: 'frame-art' }),
-    h(
-      'dl',
-      { class: 'confirm-rows' },
-      row('Rarity', rarityTag(t.rarity), t.special ? h('span', { class: 'badge', text: 'Special' }) : null),
-      row('Weight', fmtWeight(t.weight)),
-      row('Quality', qualityTag(t.quality)),
-      row('Caught in', where),
-      row('Caught on', catchDate(t.caughtAt)),
-      t.record ? row('Record', RECORD_LABEL[t.record]) : null,
-      row('Sells for', `${pearl(t.value)} PEARL`),
-      CHAIN ? row('NFT', `#${t.id}`) : null,
-    ),
-    h(
-      'div',
-      { class: 'confirm-actions' },
-      url ? h('a', { class: 'btn', text: 'View NFT in the explorer', attrs: { href: url, target: '_blank', rel: 'noopener noreferrer' } }) : null,
-      h('button', { class: 'btn btn-primary', text: 'Close', attrs: { type: 'button', autofocus: '' }, onclick: () => dialog.close() }),
-    ),
-  );
-  dialog.addEventListener('click', (e) => e.target === dialog && dialog.close());
-  dialog.addEventListener('close', () => dialog.remove());
-  document.body.append(dialog);
-  dialog.showModal();
+  const rows: [string, Node | string][] = [
+    ['Rarity', h('span', { class: 'trophy-tags' }, rarityTag(t.rarity), t.special ? badge('Special') : null)],
+    ['Weight', fmtWeight(t.weight)],
+    ['Quality', qualityTag(t.quality)],
+    ['Caught in', where],
+    ['Caught on', catchDate(t.caughtAt)],
+    ...(t.record ? ([['Record', RECORD_LABEL[t.record]]] as [string, string][]) : []),
+    ['Sells for', `${pearl(t.value)} PEARL`],
+    ...(CHAIN ? ([['NFT', `#${t.id}`]] as [string, string][]) : []),
+  ];
+  openModal({
+    title: sp.name,
+    label: `${sp.name}, ${fmtWeight(t.weight)}`,
+    size: 'md',
+    class: `trophy-dialog ${RARITY_CLASS[t.rarity]}`,
+    body: [fishArt(t.speciesId, { cls: 'frame-art' }), modalRows(rows)],
+    actions: (close) => [url ? linkButton({ href: url, text: 'View NFT in the explorer', external: true }) : null, button({ text: 'Close', variant: 'primary', attrs: { autofocus: '' }, onclick: close })],
+  });
 }
 
 /**
@@ -133,20 +127,14 @@ export function frame(t: Trophy, onRemove?: () => void, details = false): HTMLEl
       'div',
       { class: 'frame-plate' },
       h('span', { class: 'frame-name', text: sp.name }),
-      h('span', { class: 'item-tags' }, rarityTag(t.rarity), qualityTag(t.quality), t.special ? h('span', { class: 'badge', text: 'Special' }) : null),
+      h('span', { class: 'item-tags' }, rarityTag(t.rarity), qualityTag(t.quality), t.special ? badge('Special') : null),
       h('span', { class: 'frame-meta' }, h('span', { class: 'frame-weight', text: fmtWeight(t.weight) }), h('span', { class: 'pearl', title: 'What it sells for once it is no longer a favorite', text: `${pearl(t.value)} P` })),
       h('span', { class: 'frame-where', text: `${where} · ${catchDate(t.caughtAt)}` }),
       // a medal, not the star: the star means "saved"
       t.record ? h('span', { class: 'frame-record' }, icon('medal'), RECORD_LABEL[t.record]) : null,
     ),
     onRemove
-      ? h('button', {
-          class: 'btn btn-sm btn-ghost frame-remove',
-          text: '★ Remove from favorites',
-          title: 'Takes it out of your Trophy Room. The fish stays in your Keepnet and can be sold again',
-          attrs: { type: 'button', 'aria-label': `Remove ${label(t)} from favorites` },
-          onclick: onRemove,
-        })
+      ? button({ text: '★ Remove from favorites', variant: 'ghost', size: 'sm', title: 'Takes it out of your Trophy Room. The fish stays in your Keepnet and can be sold again', class: 'frame-remove', attrs: { 'aria-label': `Remove ${label(t)} from favorites` }, onclick: onRemove })
       : null,
   );
 }
@@ -230,7 +218,7 @@ export function gallery(o: {
       select('Location', ui.location, [[ALL, 'All locations'], ...places.map((l) => [l, LOCATIONS[l]?.name ?? `Location ${l}`] as [number, string])], (v) => pick(() => (ui.location = Number(v)))),
     ),
     list.length === 0
-      ? h('p', { class: 'empty', text: 'No trophies match these filters.' })
+      ? emptyNote('No trophies match these filters.')
       : h(
           'div',
           { class: 'room-grid' },
@@ -241,15 +229,10 @@ export function gallery(o: {
           'div',
           { class: 'room-more' },
           h('span', { class: 'muted small', text: `Showing ${page.items.length} of ${list.length}` }),
-          h('button', {
-            class: 'btn btn-sm',
-            text: `Load more (${page.next})`,
-            attrs: { type: 'button', id: 'room-more', 'aria-label': `Load ${page.next} more trophies, ${page.rest} not shown yet` },
-            onclick: () => {
+          button({ text: `Load more (${page.next})`, size: 'sm', id: 'room-more', attrs: { 'aria-label': `Load ${page.next} more trophies, ${page.rest} not shown yet` }, onclick: () => {
               ui.shown = page.items.length + ROOM_PAGE;
               rerender();
-            },
-          }),
+            } }),
         )
       : null,
   );
@@ -346,17 +329,10 @@ function settings(s: Save, rerender: () => void): HTMLElement {
   return h(
     'div',
     { class: `room-settings${settingsOpen ? ' open' : ''}` },
-    h(
-      'button',
-      {
-        class: 'room-settings-head',
-        attrs: { type: 'button', id: 'room-settings-toggle', 'aria-expanded': String(settingsOpen), 'aria-controls': id },
-        onclick: () => {
+    foldHead({ open: settingsOpen, id: 'room-settings-toggle', controls: id, class: 'room-settings-head', ontoggle: () => {
           settingsOpen = !settingsOpen;
           rerender();
-        },
-      },
-      h('span', { class: 'dd-caret', attrs: { 'aria-hidden': 'true' } }),
+        } },
       h('span', { text: 'Room settings' }),
       // folded, the line says what the room wears; open, the picker below says it already
       settingsOpen ? null : h('span', { class: `room-settings-now d-${myDesign(s)}` }, h('span', { class: 'room-swatch', attrs: { 'aria-hidden': 'true' } }), designOf(myDesign(s)).name),
@@ -446,6 +422,10 @@ export function roomStatus(v: RoomView = roomSync.view()): { text: string; cls: 
   }
 }
 
+/** The state of the room in two or three words: a problem in red, a public room in the accent colour. */
+const roomState = (text: string, kind: '' | 'warn' | 'public' = ''): HTMLElement =>
+  badge(text, { tone: kind === 'warn' ? 'danger' : kind === 'public' ? 'accent' : 'neutral', solid: kind === 'public', class: 'room-state' });
+
 /** Where the room is kept, and whether it has a public page: always on screen, so a failure is never folded away. */
 function account(rerender: () => void): HTMLElement | null {
   if (!CHAIN || !state.wallet) return null;
@@ -454,35 +434,35 @@ function account(rerender: () => void): HTMLElement | null {
   const line = (cls: string, ...kids: (Node | string | null)[]): HTMLElement => h('div', { class: `room-acct ${cls}`, attrs: { role: 'status' } }, ...kids);
   const note = (text: string): HTMLElement => h('span', { class: 'muted small', text });
   const act = (text: string, onclick: () => void, primary = false, disabled = false, busy = false): HTMLElement =>
-    h('button', { class: `btn btn-sm${primary ? ' btn-primary' : ''}${busy ? ' busy' : ''}`, text, disabled, attrs: { type: 'button', ...(busy ? { 'aria-busy': 'true' } : {}) }, onclick });
+    button({ text, variant: primary ? 'primary' : 'default', size: 'sm', busy: busy, disabled, onclick });
   // which of this page's buttons the transaction on its way belongs to
   const going = v.busy ? sending : null;
   switch (v.status) {
     case 'unavailable':
-      return line('', h('span', { class: 'room-state', text: 'This browser only' }), note('Kept in this browser for this account. Onchain Trophy Rooms are not on this network yet.'));
+      return line('', roomState('This browser only'), note('Kept in this browser for this account. Onchain Trophy Rooms are not on this network yet.'));
     case 'local':
       return line(
         '',
-        h('span', { class: 'room-state', text: 'This browser only' }),
+        roomState('This browser only'),
         note('Keep your Trophy Room onchain to have it on every device, and to publish it.'),
         act('Keep it onchain', () => void keepOnchain(), true),
       );
     case 'unread':
-      return line('warn', h('span', { class: 'room-state', text: 'Onchain room not read' }), note(v.error ?? 'The chain could not be read.'), act('Try again', () => void roomSync.retry(), true));
+      return line('warn', roomState('Onchain room not read', 'warn'), note(v.error ?? 'The chain could not be read.'), act('Try again', () => void roomSync.retry(), true));
     case 'syncing':
-      return line('', h('span', { class: 'room-state', text: 'Saving onchain…' }), note('If your wallet asks, confirm the transaction.'));
+      return line('', roomState('Saving onchain…'), note('If your wallet asks, confirm the transaction.'));
     case 'error':
-      return line('warn', h('span', { class: 'room-state', text: 'Not saved onchain' }), note(v.error ?? 'The last transaction did not go through. Nothing was lost.'), act('Try again', () => void roomSync.retry(), true));
+      return line('warn', roomState('Not saved onchain', 'warn'), note(v.error ?? 'The last transaction did not go through. Nothing was lost.'), act('Try again', () => void roomSync.retry(), true));
     case 'synced': {
       // the stars that do not fit are told apart below: they are not "on their way"
       const sendable = Math.max(0, v.pending - v.over);
       const waiting = sendable ? `${sendable} ${sendable === 1 ? 'change is' : 'changes are'} not onchain yet. ` : '';
       return line(
         v.published ? 'public' : '',
-        h('span', { class: 'room-state', text: v.published ? 'Public' : 'Onchain · not published' }),
+        roomState(v.published ? 'Public' : 'Onchain · not published', v.published ? 'public' : ''),
         note(v.busy ? 'Saving your change onchain… If your wallet asks, confirm the transaction.' : waiting + (v.published ? 'Anyone with the link sees the fish you saved here.' : 'Kept onchain for your account: the same on every device. It has no public page until you publish.')),
         sendable ? act('Save onchain', () => void roomSync.retry(), !v.published) : null,
-        v.published ? h('a', { class: 'btn btn-sm btn-primary', text: 'View public room', attrs: { href: roomHash(me) } }) : act(going === 'publish' ? 'Publishing…' : 'Publish my Trophy Room', () => void publish(rerender), !sendable, v.busy, going === 'publish'),
+        v.published ? linkButton({ href: roomHash(me), text: 'View public room', size: 'sm', variant: 'primary' }) : act(going === 'publish' ? 'Publishing…' : 'Publish my Trophy Room', () => void publish(rerender), !sendable, v.busy, going === 'publish'),
         v.published ? act(copyLabel(), () => copyRoomLink(rerender)) : null,
         v.published ? act(going === 'unpublish' ? 'Unpublishing…' : 'Unpublish', () => void unpublish(rerender), false, v.busy, going === 'unpublish') : null,
       );
@@ -502,7 +482,7 @@ function capacity(): HTMLElement | null {
     return h(
       'div',
       { class: 'room-acct warn', attrs: { role: 'status' } },
-      h('span', { class: 'room-state', text: `${v.over} not onchain` }),
+      roomState(`${v.over} not onchain`, 'warn'),
       h('span', {
         class: 'muted small',
         text: `An onchain Trophy Room keeps ${MAX_SAVED} fish, and yours is full. ${v.over === 1 ? 'One saved fish does' : `${v.over} saved fish do`} not fit: ${
@@ -516,7 +496,7 @@ function capacity(): HTMLElement | null {
   return h(
     'div',
     { class: 'room-acct', attrs: { role: 'status' } },
-    h('span', { class: 'room-state', text: `${v.onchain}/${MAX_SAVED} onchain` }),
+    roomState(`${v.onchain}/${MAX_SAVED} onchain`),
     h('span', { class: 'muted small', text: left ? `An onchain Trophy Room keeps ${MAX_SAVED} fish: ${left} ${left === 1 ? 'place is' : 'places are'} left.` : `An onchain Trophy Room keeps ${MAX_SAVED} fish: yours is full. The next fish you save stays in this browser until a place is free.` }),
   );
 }
@@ -538,7 +518,7 @@ function emptyRoom(): HTMLElement {
     { class: 'room-empty room-start' },
     h('h3', { text: 'Your story starts with your first catch.' }),
     h('p', { class: 'muted', text: 'Tap ☆ Save on a fish in your Keepnet, or on the card of a fresh catch, and it hangs here: framed, and protected from selling.' }),
-    h('a', { class: 'btn btn-primary', text: 'Go fishing', attrs: { href: '#/' } }),
+    linkButton({ href: '#/', text: 'Go fishing', variant: 'primary' }),
   );
 }
 
@@ -555,7 +535,7 @@ export function renderRoom(rerender: () => void): HTMLElement[] {
         { class: 'card pf-card pf-empty' },
         h('p', { text: 'Sign in to open your Trophy Room.' }),
         h('p', { class: 'muted small', text: 'The fish you save hang here, and you can publish the room to share it.' }),
-        h('button', { class: 'btn btn-wallet', text: 'Connect with Fluent', attrs: { type: 'button' }, onclick: openFluentConnect }),
+        button({ text: 'Connect with Fluent', class: 'btn-wallet', onclick: openFluentConnect }),
       ),
     ];
   }
@@ -567,7 +547,7 @@ export function renderRoom(rerender: () => void): HTMLElement[] {
         { class: 'card pf-card pf-empty', attrs: { role: 'status' } },
         h('p', { text: 'Your keepnet could not be read from the chain.' }),
         h('p', { class: 'muted small', text: 'Your Trophy Room is drawn from the fish you hold, so it is not shown rather than shown empty. Your saved fish are not affected.' }),
-        h('button', { class: 'btn btn-primary', text: 'Try again', attrs: { type: 'button', id: 'room-retry' }, onclick: () => void refresh() }),
+        button({ text: 'Try again', variant: 'primary', id: 'room-retry', onclick: () => void refresh() }),
       ),
     ];
   }

@@ -13,7 +13,8 @@ export default defineConfig({
     strictPort: true,
     // Native file events are not delivered for this folder on macOS (Desktop is a protected location),
     // so without polling the dev server keeps serving stale modules after edits.
-    watch: { usePolling: true, interval: 300 },
+    // A built Storybook (`pnpm build-storybook`) is not part of the game: a rebuild of it must not reload the page.
+    watch: { usePolling: true, interval: 300, ignored: ['**/storybook-static/**'] },
     proxy: verifier
       ? {
           '/api': { target: verifier, changeOrigin: true, xfwd: true },
@@ -22,5 +23,8 @@ export default defineConfig({
         }
       : undefined,
   },
+  // The game has one page. Without this, the dev server looks for dependencies in every .html file under this
+  // folder, a built Storybook included.
+  optimizeDeps: { entries: ['index.html'] },
   build: { target: 'es2022', chunkSizeWarningLimit: 1000 },
 });

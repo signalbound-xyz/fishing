@@ -165,7 +165,9 @@ nothing in the browser decides a catch, a balance or an unlock; the only client-
 | `pnpm sync`      | Copies ABIs from `../contracts/out/<Name>.sol/<Name>.json` and addresses from `../deployments/*.json` into `src/generated/` |
 | `pnpm dev`       | `sync` + Vite dev server on port 5180                                                         |
 | `pnpm build`     | `sync` + type check (`tsc`) + production build into `dist/`                                   |
-| `pnpm typecheck` | type check only                                                                               |
+| `pnpm typecheck` | type check only (the game, the stories and `.storybook/`)                                     |
+| `pnpm storybook` | the catalogue of the interface kit on port 6006 (see "The interface kit")                     |
+| `pnpm build-storybook` | the same catalogue as static files in `storybook-static/` (not committed, not deployed) |
 | `pnpm test`      | unit tests (the rules and the client), then the check that the API bundles are up to date     |
 | `pnpm sim`       | balance simulation (100k casts per loadout), writes `BALANCE.md`                              |
 | `pnpm sim:audit` | balance audit and experiments (about two minutes), writes `BALANCE_AUDIT.md` and `sim/out/loadouts.csv` |
@@ -230,6 +232,53 @@ deployed on this network.
   their result are kept in `localStorage` and found again from the contract's events after a reload.
 - Odds are "1 in N" for a cast, computed with the contract's arithmetic (`src/game/hunt.ts`). The page does not
   show a chance of winning the season.
+
+## The interface kit
+
+Every control a page shows comes from one place, so that a button, a field or a dialog looks and behaves the same
+wherever it stands. A builder per control in `src/ui/`, the look of all of them in one sheet,
+`src/styles/kit.css` (loaded right after the palettes, before the pages' own sheets), and a catalogue of every
+kind and state in Storybook:
+
+```bash
+pnpm storybook        # http://localhost:6006
+```
+
+| Builder (`src/ui/`)                              | What it is                                                              |
+| ------------------------------------------------ | ----------------------------------------------------------------------- |
+| `button`, `linkButton`, `textButton`, `textLink` (`button.ts`) | a button (`variant`: default, primary, gold, ghost, danger; `size`: sm, md, lg; `busy`, `pressed`), a link drawn as one, an action that reads as a link, a link in text |
+| `badge` (`badge.ts`)                             | a short label: tones for state (ok, warn, danger), prize (gold), currencies (blend, pearl), rarity (`rarityTone(n)`); `solid`, `small` |
+| `textInput`, `field`, `checkbox`, `slider` (`field.ts`) | a text, search or number field; a control under its name with a hint or an error; a checkbox; a slider |
+| `tabs`, `segmented` (`tabs.ts`)                  | tabs for the parts of a page (buttons, or links when they are pages; `kind: 'chips'` for sections) and a switch between a few values of one setting |
+| `dropdown` (`dropdown.ts`)                       | one of many, in place of the native select                              |
+| `foldHead` (`fold.ts`)                           | a heading that opens and closes a part of the page                      |
+| `openModal`, `modalRows`, `modalNote` (`modal.ts`), `confirmDialog` (`confirm.ts`) | a dialog over the page, and the question asked before something that cannot be taken back |
+| `toast` (`toast.ts`)                             | a line about what just happened                                         |
+| `emptyNote`, `notice` (`panel.ts`)               | the words of an empty list; a remark about the block under it (a card is the class `card`) |
+| `blank`, `blankBtn`, `blankBox`, `panelSkeleton` (`skeleton.ts`) | blank blocks while something is being read                |
+| `segBar`, `icon` (`dom.ts`)                      | a progress bar in blocks; a pixel icon                                  |
+
+The rules a page follows:
+
+- It calls a builder and never writes `class="btn"`, `class="badge"`, `class="input"` or `class="link"` by hand. What a control
+  looks like comes from its options (`variant`, `size`, `tone`); the `class` option only places it (width, margin,
+  grid area) and names it for the page's own layout rules.
+- Colours are the variables of `src/styles/tokens.css`. The four times of day change the variables, never a
+  component; the catalogue's toolbar switches between them.
+- States are said as well as shown: `busy` sets `aria-busy`, a switch `aria-pressed`, a fold `aria-expanded`, an
+  invalid field `aria-invalid`; a hint (`title`) is `data-tip`, shown at once by `ui/tooltip.ts`.
+- A new kind of control gets a builder, its rules in `kit.css`, a story beside it (`src/ui/*.stories.ts`) and a
+  case in `src/ui/kit.test.ts`. A few things are drawn by their pages on purpose, because they are pictures more
+  than controls: the water, rod and hunt tiles one picks from, the frames of the Trophy Room, the Reel button.
+
+Game-specific labels built on the kit are in `play/ui/fmt.ts`: `rarityTag(n)` and `difficultyTag(level)`, the
+latter the same on a daily challenge and on a hunt.
+
+Storybook (`.storybook/`, the `@storybook/html-vite` framework: the game has no component framework, a story
+returns a DOM node) loads the same style sheets in the same order as `src/main.ts`. Stories are type checked with
+the rest (`pnpm typecheck`) and are not part of the game's build. Installing or updating it can move the `vite`
+package inside `node_modules`: restart a dev server that was running during `pnpm install`, or its page stays
+blank.
 
 ## The header
 
@@ -507,6 +556,9 @@ src/game/fishPixels.ts the pixel art of a fish as plain data: the page draws SVG
 src/style.css          the base, the header's bar, the pond and its panels, the tackle page
 src/styles/*.css       the rest, in load order: tokens (the four palettes, before style.css), stats, hunt, landing, collection, room (the room's desk, its designs, the public page), myroom (My Room, My Stats, the Leaderboard), header (the header's three groups, the menus, its widths), onboarding, responsive (touch and phone rules of the minigame)
 src/game/hud.ts, accountMenu.ts  the header's numbers as text, and the account menu as data (pure)
+src/ui/                the interface kit: one builder per control (button, badge, field, tabs, fold, dropdown, modal, confirm, toast, panel, skeleton), each with its stories; see "The interface kit"
+src/styles/kit.css     the look of every control of the kit, in one sheet
+.storybook/            the catalogue of the kit: its config, the time-of-day switch, the layout of its pages
 src/ui/popover.ts      the header's menus on the page; popoverRules.ts is the part of them that needs no page
 src/telemetry/         telemetry format, recorder and summary: pure, no DOM
 src/server/            the daily reward verifier: the check (dailyReward.ts), the chain reads (chain.ts), HTTP (http.ts)

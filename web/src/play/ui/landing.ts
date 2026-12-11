@@ -16,6 +16,8 @@ import { HUNT_DEPLOYED, hunts, statusNow } from '../hunt';
 import { CHAIN } from '../ops';
 import { rarityTag } from './fmt';
 import { onUtilChange, quickMute, settingsButton } from './settingsMenu';
+import { buttonClass } from '../../ui/button';
+import { badge } from '../../ui/badge';
 
 /** The landing is the address with no page in it; the pond is `#/`. */
 export const atLanding = (): boolean => location.hash === '' || location.hash === '#';
@@ -40,7 +42,7 @@ const into = (page: string): { attrs: { href: string }; onclick?: (e: Event) => 
 });
 const enter = (cls = ''): HTMLElement => {
   const label = ['Catch the fish', h('span', { class: 'ld-arrow', text: '→', attrs: { 'aria-hidden': 'true' } })];
-  const klass = `btn btn-cast ld-enter ${cls}`.trim();
+  const klass = buttonClass({ variant: 'primary', size: 'lg', class: `ld-enter ${cls}`.trim() }, true);
   return h('a', { class: klass, ...(signIn ? { title: 'Sign in with a Fluent ID or connect a wallet' } : {}), ...into('#/') }, ...label);
 };
 
@@ -159,7 +161,7 @@ function hookEnd(): HTMLElement {
           h(
             'span',
             { class: 'ld-prize-text' },
-            h('span', { class: `ld-pill${live ? ' live' : ''}`, text: live ? 'Season Hunt · live' : 'Season Hunt · soon' }),
+            badge(live ? 'Season Hunt · live' : 'Season Hunt · soon', { tone: live ? 'ok' : 'gold', solid: live, class: 'ld-pill' }),
             h('b', { text: prize.name }),
             h('span', { text: `${blend(prize.prize)} BLEND to the first angler who hooks the ${SPECIES[prize.speciesId]?.name ?? 'prize fish'}${hunts.landingRule === true ? ' and lands the catch of that cast' : ''}.` }),
           ),

@@ -11,6 +11,8 @@ import { world } from '../chain';
 import { CHAIN } from '../ops';
 import { getSave } from '../state';
 import { duration, pearl, qualityTag } from './fmt';
+import { emptyNote } from '../../ui/panel';
+import { textLink } from '../../ui/button';
 
 const dot = (speciesId: number): HTMLElement => h('span', { class: RARITY_CLASS[SPECIES[speciesId].rarity] }, h('span', { class: 'dot' }), SPECIES[speciesId].name);
 const weekOf = (week: number): string => new Date(weekStart(week)).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
@@ -69,10 +71,10 @@ export function weekDetails(): HTMLElement[] {
         h('div', { class: 'pf-week-count' }, segBar(mine.length, COUNTED_CATCHES, COUNTED_CATCHES, 'pf-meter'), h('span', { class: 'muted small', text: `${mine.length}/${COUNTED_CATCHES} catches counted` }), resetCountdown()),
       ),
     ),
-    h('p', { class: 'muted small' }, `The sum of your ${COUNTED_CATCHES} best catches of the week. Where it stands among all anglers is on the `, h('a', { class: 'link', text: 'Leaderboard →', attrs: { href: '#/ranks' } })),
+    h('p', { class: 'muted small' }, `The sum of your ${COUNTED_CATCHES} best catches of the week. Where it stands among all anglers is on the `, textLink({ href: '#/ranks', text: 'Leaderboard →' })),
     h('h4', { text: 'Counted catches' }),
     mine.length === 0
-      ? h('p', { class: 'empty', text: 'Land a fish and it is counted here.' })
+      ? emptyNote('Land a fish and it is counted here.')
       : h(
           'table',
           { class: 'board board-list' },
@@ -86,7 +88,7 @@ export function weekDetails(): HTMLElement[] {
     h('p', { class: 'muted small', text: `${SCORE_RULE} Only ${COUNTED_CATCHES} catches count.` }),
     h('h4', { text: 'Past weeks' }),
     past.length === 0
-      ? h('p', { class: 'empty', text: 'No earlier week with a catch yet.' })
+      ? emptyNote('No earlier week with a catch yet.')
       : h(
           'table',
           { class: 'board board-list' },

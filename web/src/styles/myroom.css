@@ -25,13 +25,6 @@
 .lost {
   max-width: 720px;
 }
-.lost a.btn,
-.room-start a.btn,
-.pf-best a.btn,
-.rk-me a.btn,
-.me-share a.btn {
-  text-decoration: none;
-}
 
 /* ------------------------------------------------------------------ the header both pages of My Room share */
 .me-head {
@@ -71,57 +64,16 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 7px 3px;
-  font: 400 11px/1 var(--font-px);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--text-2);
-  background: var(--bg-deep);
-  box-shadow: inset 0 0 0 1px var(--line);
 }
 .me-room .k {
   color: var(--muted);
-}
-.me-room.public {
-  color: var(--accent-hi);
-  box-shadow: inset 0 0 0 1px var(--accent);
-}
-.me-room.warn {
-  color: var(--danger-hi);
-  box-shadow: inset 0 0 0 1px var(--danger-line);
 }
 .me-share {
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
 }
-.me-tabs {
-  display: flex;
-  gap: 4px;
-  box-shadow: inset 0 -2px 0 var(--line);
-}
-.me-tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 14px 9px;
-  font: 600 14px/1 var(--font-body);
-  color: var(--muted);
-  text-decoration: none;
-}
-.me-tab:hover {
-  color: var(--text);
-  background: var(--panel-2);
-}
-.me-tab.active {
-  color: var(--accent-hi);
-  background: var(--panel);
-  box-shadow: inset 0 -2px 0 var(--accent);
-}
-.me-tab:focus-visible,
-.pf-fold-head:focus-visible,
 .pf-mini:focus-visible,
-.room-settings-head:focus-visible,
 .rk-room-link:focus-visible {
   outline: 2px solid var(--accent-hi);
   outline-offset: -2px;
@@ -158,25 +110,9 @@
   box-shadow: inset 0 0 0 1px var(--line-soft);
 }
 .room-settings-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
   padding: 9px 10px 8px;
-  border: 0;
-  border-radius: 0;
   font: 600 13px/1 var(--font-body);
-  text-align: left;
   color: var(--text-2);
-  background: none;
-  cursor: pointer;
-}
-.room-settings-head:hover {
-  color: var(--text);
-}
-.room-settings.open .dd-caret,
-.pf-fold.open .pf-fold-head .dd-caret {
-  transform: translateY(-1px) scaleY(-1);
 }
 .room-settings-now {
   display: inline-flex;
@@ -387,22 +323,10 @@ button.pf-mini:hover {
   font: inherit;
 }
 .pf-fold-head {
-  display: flex;
-  align-items: center;
   gap: 4px 10px;
   flex-wrap: wrap;
-  width: 100%;
   padding: 14px 16px 13px;
-  border: 0;
-  border-radius: 0;
-  font: inherit;
-  text-align: left;
   color: var(--text);
-  background: none;
-  cursor: pointer;
-}
-.pf-fold-head:hover {
-  background: var(--panel-2);
 }
 .pf-fold-title {
   font: 600 15px/1.2 var(--font-body);
@@ -435,9 +359,6 @@ button.pf-mini:hover {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   padding-top: 0;
   border-top: 0;
-}
-a.pf-link {
-  text-decoration: none;
 }
 .pf-next {
   display: grid;
@@ -505,13 +426,6 @@ a.pf-link {
 }
 .rk-reset {
   color: var(--accent-hi);
-}
-.rk-about button.link {
-  padding: 0;
-  border: 0;
-  font: inherit;
-  background: none;
-  cursor: pointer;
 }
 .rk-me {
   display: flex;
@@ -585,6 +499,9 @@ a.pf-link {
 .rk-table td.rk-who {
   overflow-wrap: anywhere;
 }
+.rk-who .badge {
+  margin-left: 8px;
+}
 .rk-room-link {
   font: 600 12px/1 var(--font-body);
   color: var(--accent-hi);
@@ -614,6 +531,13 @@ a.pf-link {
   }
 }
 @media (max-width: 720px) {
+  .me-tabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .me-tabs .tab {
+    padding: 12px 8px 11px;
+  }
   .myroom,
   .ranks,
   .lost {
@@ -625,14 +549,6 @@ a.pf-link {
   }
   .me-name {
     font-size: 21px;
-  }
-  .me-tabs {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .me-tab {
-    justify-content: center;
-    padding: 12px 8px 11px;
   }
   .pf-primes {
     grid-template-columns: repeat(2, minmax(0, 1fr));

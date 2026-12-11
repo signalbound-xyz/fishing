@@ -38,8 +38,8 @@ const mute = (at: HTMLElement): HTMLElement => at.querySelector<HTMLElement>('.u
 const gear = (at: HTMLElement): HTMLElement => at.querySelector<HTMLElement>('.util-settings')!;
 const panel = (): HTMLElement => document.querySelector<HTMLElement>('[data-pop-panel="settings"]')!;
 const open = (): boolean => !!panel() && !panel().classList.contains('hidden');
-const time = (id: string): HTMLElement => panel().querySelector<HTMLElement>(`[data-time="${id}"]`)!;
-const slider = (): HTMLInputElement => panel().querySelector<HTMLInputElement>('.sound-range')!;
+const time = (id: string): HTMLElement => panel().querySelector<HTMLElement>(`[data-value="${id}"]`)!;
+const slider = (): HTMLInputElement => panel().querySelector<HTMLInputElement>('.range')!;
 const ambience = (): HTMLInputElement => panel().querySelector<HTMLInputElement>('.sound-amb input')!;
 const stored = (): Record<string, unknown> => JSON.parse(localStorage.getItem(SOUND_KEY) ?? '{}') as Record<string, unknown>;
 const key = (target: EventTarget, k: string): boolean => target.dispatchEvent(new KeyboardEvent('keydown', { key: k, code: k, bubbles: true, cancelable: true }));
@@ -60,7 +60,7 @@ describe('the gear', () => {
     gear(header).click();
     await settle();
     expect(open()).toBe(true);
-    expect([...panel().querySelectorAll('.set-time-name')].map((e) => e.textContent)).toEqual(['Auto', 'Morning', 'Day', 'Evening', 'Night']);
+    expect([...panel().querySelectorAll('.seg-name')].map((e) => e.textContent)).toEqual(['Auto', 'Morning', 'Day', 'Evening', 'Night']);
     expect(panel().querySelector('.set-times')!.getAttribute('role')).toBe('radiogroup');
     expect(slider().getAttribute('aria-label')).toBe('Volume');
     expect(panel().textContent).toContain('Water & nature ambience');
@@ -123,7 +123,7 @@ describe('the time of day', () => {
     key(time('day'), 'ArrowLeft');
     expect(timeSetting()).toBe('morning');
     // only the chosen one is a stop for Tab
-    expect([...panel().querySelectorAll<HTMLElement>('.set-time')].map((b) => b.tabIndex)).toEqual([-1, 0, -1, -1, -1]);
+    expect([...panel().querySelectorAll<HTMLElement>('.seg-opt')].map((b) => b.tabIndex)).toEqual([-1, 0, -1, -1, -1]);
   });
 
   it('follows the clock again on Auto, and forgets the choice', async () => {

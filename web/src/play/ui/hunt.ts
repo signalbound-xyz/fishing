@@ -33,8 +33,11 @@ import { fishArt } from '../fishSprite';
 import { HUNT_DEMO, HUNT_DEPLOYED, activeHunt, armHunt, earlier, earlierOps, huntBlocker, huntCastFor, huntNow, huntOps, hunts, isFinal, loadHunts, myChance, myHits, myOnTheLine, myWaiting, needsTicket, showMoreHunts, statusNow, syncHunt, tackleOf, ticketBlocker, ticketText, weekNow, weeksNow, type EarlierHunt, type HuntSeason, type PendingAttempt } from '../hunt';
 import { CHAIN, ops, refresh } from '../ops';
 import { getSave, rev } from '../state';
-import { rarityTag } from './fmt';
+import { rarityTag, difficultyTag } from './fmt';
 import { playerLoading } from './header';
+import { button, linkButton, type ButtonOpts, textButton, textLink } from '../../ui/button';
+import { badge, type BadgeOpts } from '../../ui/badge';
+import { foldHead } from '../../ui/fold';
 
 type Week = WeekView<HuntSeason>;
 type Hunt = WeekHunt<HuntSeason>;
@@ -47,7 +50,7 @@ const rodName = (id: number): string => RODS[id]?.name ?? `Rod ${id}`;
 const lureName = (id: number | null): string => (id === null ? 'No lure' : (LURES[id]?.name ?? `Lure ${id}`));
 const date = (unix: number): string => new Date(unix * 1000).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 const explorer = (path: string, text: string, title?: string): HTMLElement =>
-  EXPLORER_URL ? h('a', { class: 'link', text, title, attrs: { href: `${EXPLORER_URL}/${path}`, target: '_blank', rel: 'noopener' } }) : h('span', { text, title });
+  EXPLORER_URL ? textLink({ href: `${EXPLORER_URL}/${path}`, text, title, external: true }) : h('span', { text, title });
 
 const utc = (unix: number, opts: Intl.DateTimeFormatOptions): string => new Date(unix * 1000).toLocaleDateString('en-US', { timeZone: 'UTC', ...opts });
 const monthDay = (unix: number): string => utc(unix, { month: 'short', day: 'numeric' });
@@ -96,17 +99,10 @@ function fold(cls: string, title: string, hint: string, open: boolean, toggle: (
     h(
       'h3',
       null,
-      h(
-        'button',
-        {
-          class: 'hunt-fold-btn',
-          attrs: { type: 'button', 'aria-expanded': String(open) },
-          onclick: () => {
+      foldHead({ open: open, class: 'hunt-fold-btn', ontoggle: () => {
             toggle();
             emit();
-          },
-        },
-        h('span', { class: 'dd-caret', attrs: { 'aria-hidden': 'true' } }),
+          } },
         h('span', { text: title }),
         h('span', { class: 'hunt-fold-hint', text: hint }),
       ),
@@ -142,9 +138,25 @@ function paintClocks(root: ParentNode = document): void {
   });
 }
 
-const cardPill = (c: CardStatus): HTMLElement => h('span', { class: `hunt-pill hunt-${c}`, text: CARD_LABEL[c] });
+/** How a status reads at a glance: live is filled green, a prize to take is filled gold, waiting is amber, over is dim. */
+const CARD_LOOK: Record<CardStatus, BadgeOpts> = { upcoming: { tone: 'accent' }, active: { tone: 'ok', solid: true }, pending: { tone: 'warn' }, winner: { tone: 'gold', solid: true }, none: { tone: 'dim' }, off: { tone: 'dim' }, missing: { tone: 'dim' } };
+const WEEK_LOOK: Record<Week['state'], BadgeOpts> = { upcoming: { tone: 'accent' }, running: { tone: 'ok', solid: true }, finalizing: { tone: 'warn' }, over: { tone: 'dim' } };
+const STAGE_LOOK: Record<HuntStage, BadgeOpts> = {
+  upcoming: { tone: 'accent' },
+  unfunded: { tone: 'warn' },
+  active: { tone: 'ok', solid: true },
+  confirming: { tone: 'gold', solid: true },
+  closing: { tone: 'warn' },
+  awaiting: { tone: 'warn' },
+  claimable: { tone: 'gold', solid: true },
+  won: { tone: 'gold' },
+  claimed: { tone: 'gold' },
+  expired: { tone: 'dim' },
+  off: { tone: 'dim' },
+};
+const cardPill = (c: CardStatus): HTMLElement => badge(CARD_LABEL[c], { ...CARD_LOOK[c], class: 'hunt-pill' });
 const WEEK_STATE: Record<Week['state'], string> = { upcoming: 'Upcoming', running: 'In progress', finalizing: 'Finalizing', over: 'Completed' };
-const weekPill = (w: Week): HTMLElement => h('span', { class: `hunt-pill hunt-week-${w.state}`, text: WEEK_STATE[w.state] });
+const weekPill = (w: Week): HTMLElement => badge(WEEK_STATE[w.state], { ...WEEK_LOOK[w.state], class: 'hunt-pill' });
 const who = (player: string): string => (state.wallet?.address.toLowerCase() === player.toLowerCase() ? 'you' : accountName(player));
 
 // ------------------------------------------------------------------ the page
@@ -266,7 +278,7 @@ function claimNotes(weeks: Week[], shown: Hunt | null): HTMLElement[] {
         { class: 'card hunt-card hunt-hit' },
         h('b', { text: `You won ${blend(s.prize)} BLEND: ${s.name}` }),
         h('span', { class: 'muted', text: 'The prize is secured and waits for you until you claim it.' }),
-        h('button', { class: 'btn btn-primary', text: 'Open the hunt', attrs: { type: 'button' }, onclick: () => pick(week?.id ?? null, x.seasonId) }),
+        button({ text: 'Open the hunt', variant: 'primary', onclick: () => pick(week?.id ?? null, x.seasonId) }),
       );
     });
 }
@@ -307,7 +319,7 @@ function weekHeader(w: Week): HTMLElement {
     w.state === 'over' && current?.id === w.id
       ? h('p', { class: 'hunt-idle', attrs: { role: 'status' }, text: 'No hunt is running right now. The next weekly season has not been announced yet; its three hunts will appear here when it is.' })
       : null,
-    current && current.id !== w.id ? h('button', { class: 'btn btn-sm hunt-back', text: `← Back to ${current.state === 'over' ? 'the latest season' : 'the current season'}`, attrs: { type: 'button' }, onclick: () => pick(null, null) }) : null,
+    current && current.id !== w.id ? button({ text: `← Back to ${current.state === 'over' ? 'the latest season' : 'the current season'}`, size: 'sm', class: 'hunt-back', onclick: () => pick(null, null) }) : null,
   );
 }
 
@@ -347,7 +359,7 @@ function huntTiles(w: Week, shown: Hunt | null): HTMLElement {
           attrs: { type: 'button', role: 'tab', 'aria-selected': String(sel) },
           onclick: () => pick(pickedWeek ?? (weekNow()?.id === w.id ? null : w.id), x.seasonId),
         },
-        h('span', { class: 'hunt-tile-top' }, h('span', { class: 'hunt-tile-n', text: w.legacy ? 'Hunt' : `Hunt ${x.index + 1}` }), x.difficulty ? h('span', { class: `hunt-diff hunt-diff-${x.difficulty}`, text: DIFFICULTY_LABEL[x.difficulty] }) : null),
+        h('span', { class: 'hunt-tile-top' }, h('span', { class: 'hunt-tile-n', text: w.legacy ? 'Hunt' : `Hunt ${x.index + 1}` }), x.difficulty ? difficultyTag(x.difficulty, true) : null),
         s ? fishArt(s.speciesId, { cls: 'hunt-tile-art' }) : h('span', { class: 'hunt-tile-art' }),
         h('span', { class: 'hunt-tile-name' }, h('b', { text: s ? fishName(s) : 'Unknown' }), sp ? rarityTag(sp.rarity) : null),
         h('span', { class: 'hunt-tile-prize' }, s ? `${blend(s.prize)} ` : '— ', h('small', { text: 'BLEND' })),
@@ -437,7 +449,7 @@ function overview(s: HuntSeason, x: Hunt, w: Week): HTMLElement {
       'div',
       { class: 'hunt-hero-top' },
       h('span', { class: 'hunt-kicker', text: w.legacy ? 'The hunt' : `Hunt ${x.index + 1} of ${w.hunts.length}${x.difficulty ? ` · ${DIFFICULTY_LABEL[x.difficulty]}` : ''}` }),
-      h('span', { class: `hunt-pill hunt-stage-${stage}`, text: STAGE_LABEL[stage] }),
+      badge(STAGE_LABEL[stage], { ...STAGE_LOOK[stage], class: 'hunt-pill' }),
     ),
     h(
       'div',
@@ -481,10 +493,10 @@ function setupBlock(s: HuntSeason, st: HuntStatus, save: Save): HTMLElement | nu
     : `Every cast with the hunt on is one try at the ${fish}. The first angler to hook it wins the whole prize.`;
   // the number is the chance to hook the target; landing the fish is the angler's part and is not in it
   const honest = landingRule() ? 'The chance shown is to hook the target. Whether a fish bites on that cast and whether you win its reel fight is not in the number.' : null;
-  const more = h('button', {
-    class: 'link hunt-setup-more',
+  const more = textButton({
     text: optimizeOpen ? 'Hide the comparison' : 'Optimize your setup',
-    attrs: { type: 'button', 'aria-expanded': String(optimizeOpen) },
+    expanded: optimizeOpen,
+    class: 'hunt-setup-more',
     onclick: () => {
       optimizeOpen = !optimizeOpen;
       emit();
@@ -522,15 +534,15 @@ function setupBlock(s: HuntSeason, st: HuntStatus, save: Save): HTMLElement | nu
 const TICKET_NOTE = 'One ticket per wallet for this hunt. The PEARL is burned: nobody receives it, and it is not returned, whoever wins.';
 
 /** Buys the season's ticket; the PEARL balance on the page follows. */
-function ticketButton(s: HuntSeason, save: Save, cls: string): HTMLElement {
+function ticketButton(s: HuntSeason, save: Save, look: Pick<ButtonOpts, 'variant' | 'size' | 'class'>): HTMLElement {
   const blocker = ticketBlocker(s, save);
   const buying = hunts.busy === 'ticket';
-  return h('button', {
-    class: `${cls}${buying ? ' busy' : ''}`,
+  return button({
+    ...look,
     text: buying ? 'Buying the ticket…' : `Buy the ticket · ${ticketText(s)}`,
+    busy: buying,
     title: blocker ?? TICKET_NOTE,
     disabled: !!blocker || !!hunts.busy,
-    attrs: { type: 'button' },
     onclick: () => void huntOps.ticket(s).then((ok) => (ok ? refresh() : undefined)),
   });
 }
@@ -538,7 +550,7 @@ function ticketButton(s: HuntSeason, save: Save, cls: string): HTMLElement {
 /** The one thing to do about the hunt right now. While it takes casts that is always Go Fishing. */
 function heroAction(s: HuntSeason, st: HuntStatus, save: Save): HTMLElement | null {
   if (st === 'upcoming') {
-    return h('div', { class: 'hunt-cta' }, h('span', { class: 'muted', text: 'Nothing can be cast for it until it opens. A seasonal cast uses your own rod and lure, and costs energy like any cast.' }), h('a', { class: 'btn', text: 'Tackle shop', attrs: { href: '#/tackle' } }));
+    return h('div', { class: 'hunt-cta' }, h('span', { class: 'muted', text: 'Nothing can be cast for it until it opens. A seasonal cast uses your own rod and lure, and costs energy like any cast.' }), linkButton({ href: '#/tackle', text: 'Tackle shop' }));
   }
   if (st !== 'active') return null;
   // who is fishing is not known yet: neither "sign in" nor the player's own water and casts can be offered
@@ -546,31 +558,24 @@ function heroAction(s: HuntSeason, st: HuntStatus, save: Save): HTMLElement | nu
     return h(
       'div',
       { class: 'hunt-cta', attrs: { 'aria-busy': 'true', 'aria-label': 'Loading your game' } },
-      h('button', { class: 'btn btn-primary hunt-go skel', text: 'Go Fishing', disabled: true, attrs: { type: 'button' } }),
+      button({ text: 'Go Fishing', variant: 'gold', disabled: true, class: 'hunt-go skel' }),
       h('span', { class: 'hunt-left skel', text: `00 of ${s.dailyAttempts} seasonal casts left today` }),
     );
   }
-  if (!state.wallet) return h('div', { class: 'hunt-cta' }, h('button', { class: 'btn btn-primary hunt-go', text: 'Sign in to hunt', attrs: { type: 'button' }, onclick: openFluentConnect }));
+  if (!state.wallet) return h('div', { class: 'hunt-cta' }, button({ text: 'Sign in to hunt', variant: 'gold', class: 'hunt-go', onclick: openFluentConnect }));
   const water = fishingWater(s, save);
   if (water === undefined) return h('div', { class: 'hunt-cta' }, h('span', { class: 'warn', text: 'You have not opened any of this hunt’s waters yet.' }));
-  if (needsTicket(s)) return h('div', { class: 'hunt-cta' }, ticketButton(s, save, 'btn btn-primary hunt-go'), h('span', { class: ticketBlocker(s, save) ? 'warn' : 'muted', text: ticketBlocker(s, save) ?? TICKET_NOTE }));
+  if (needsTicket(s)) return h('div', { class: 'hunt-cta' }, ticketButton(s, save, { variant: 'gold', class: 'hunt-go' }), h('span', { class: ticketBlocker(s, save) ? 'warn' : 'muted', text: ticketBlocker(s, save) ?? TICKET_NOTE }));
   const blocker = huntBlocker(s, save, water);
   const left = h('span', { class: s.attemptsLeft > 0 ? 'hunt-left' : 'hunt-left warn', text: `${s.attemptsLeft} of ${s.dailyAttempts} seasonal casts left today`, title: 'The count starts again at midnight UTC' });
   return h(
     'div',
     { class: 'hunt-cta' },
-    h('button', {
-      class: 'btn btn-primary hunt-go',
-      text: 'Go Fishing',
-      title: blocker ?? `Opens ${waterName(water)} with the hunt switched on: every cast there counts for the hunt until you switch it off`,
-      disabled: !!blocker,
-      attrs: { type: 'button' },
-      onclick: () => {
+    button({ text: 'Go Fishing', variant: 'gold', disabled: !!blocker, title: blocker ?? `Opens ${waterName(water)} with the hunt switched on: every cast there counts for the hunt until you switch it off`, class: 'hunt-go', onclick: () => {
         if (getSave().location !== water) ops.setLocation(water);
         armHunt(true);
         location.hash = '#/';
-      },
-    }),
+      } }),
     blocker ? h('span', { class: 'warn', text: blocker }) : left,
   );
 }
@@ -594,7 +599,7 @@ function lineBanner(s: HuntSeason, p: PendingAttempt): HTMLElement {
     { class: 'card hunt-card hunt-hit hunt-online' },
     h('b', { text: `Your cast #${p.seq + 1} hooked the ${fishName(s)}!` }),
     h('span', { class: 'muted' }, 'The fish of that cast is still on your line. Reel it in at the pond: once it is landed the catch is confirmed for you. If it gets away, this catch goes with it. Time left: ', until(p.deadline), '.'),
-    h('a', { class: 'btn btn-primary', text: 'Back to the pond', attrs: { href: '#/' } }),
+    linkButton({ href: '#/', text: 'Back to the pond', variant: 'primary' }),
   );
 }
 
@@ -604,7 +609,7 @@ function hitBanner(s: HuntSeason, p: PendingAttempt): HTMLElement {
     { class: 'card hunt-card hunt-hit' },
     h('b', { text: `Your cast #${p.seq + 1} hooked the ${fishName(s)}!` }),
     h('span', { class: 'muted' }, 'Confirm it within ', until(p.deadline), ' or it is lost. An earlier cast that also hooked it would still come first.'),
-    h('button', { class: `btn btn-primary${hunts.busy === 'record' ? ' busy' : ''}`, text: hunts.busy === 'record' ? 'Confirming…' : 'Confirm the catch', disabled: !!hunts.busy, attrs: { type: 'button' }, onclick: () => void huntOps.record(p) }),
+    button({ text: hunts.busy === 'record' ? 'Confirming…' : 'Confirm the catch', variant: 'primary', busy: hunts.busy === 'record', disabled: !!hunts.busy, onclick: () => void huntOps.record(p) }),
   );
 }
 
@@ -631,7 +636,7 @@ function resultCard(s: HuntSeason): HTMLElement | null {
       }),
       s.sponsor ? h('div', { class: 'hunt-row' }, h('span', { class: 'k', text: 'Prize' }), h('span', { text: s.returned ? `${blend(s.prize)} BLEND · returned to the sponsor` : `${blend(s.prize)} BLEND · still held by the hunt` })) : null,
       mine && !s.returned
-        ? h('button', { class: `btn${hunts.busy === 'reclaim' ? ' busy' : ''}`, text: hunts.busy === 'reclaim' ? 'Taking it back…' : 'Take the prize back', disabled: !!hunts.busy, attrs: { type: 'button' }, onclick: () => void huntOps.reclaim(s) })
+        ? button({ text: hunts.busy === 'reclaim' ? 'Taking it back…' : 'Take the prize back', busy: hunts.busy === 'reclaim', disabled: !!hunts.busy, onclick: () => void huntOps.reclaim(s) })
         : null,
     );
   }
@@ -646,7 +651,7 @@ function resultCard(s: HuntSeason): HTMLElement | null {
     final
       ? null
       : h('p', { class: 'muted' }, 'Awaiting the final result. This cast holds the catch and casting is closed. It becomes final in ', until(s.finalAt), `: until then a cast made earlier that also hooked the fish${landingRule() ? ' and landed its catch' : ''} can still be confirmed, and would come first.`),
-    row('Angler', accountLink(w.player), isMe ? h('span', { class: 'hunt-you', text: 'you' }) : null, ' ', accountExplorerLink(w.player)),
+    row('Angler', accountLink(w.player), isMe ? badge('you', { tone: 'gold', solid: true, small: true, class: 'hunt-you' }) : null, ' ', accountExplorerLink(w.player)),
     row('Fish', `${fishName(s)} at ${waterName(w.water)}`),
     row('Tackle', `${rodName(w.rod)} · ${lureName(w.lure)}`),
     row('Odds of that cast', `${oddsText(chance)} (${timesText(s.odds, chance)} the base chance)`),
@@ -654,10 +659,10 @@ function resultCard(s: HuntSeason): HTMLElement | null {
     row('Prize', `${blend(s.prize)} BLEND · ${s.paid ? 'claimed' : final ? 'waiting for the winner' : 'secured'}`),
     row('Trophy', s.trophyId > 0n ? `${fishName(s)} · fish #${s.trophyId}` : final ? 'not landed yet' : 'landed with the prize'),
     final && isMe && !s.paid
-      ? h('button', { class: `btn btn-primary hunt-go${hunts.busy === 'claim' ? ' busy' : ''}`, text: hunts.busy === 'claim' ? 'Claiming…' : `Claim ${blend(s.prize)} BLEND`, disabled: !!hunts.busy, attrs: { type: 'button' }, onclick: () => void huntOps.claim(s) })
+      ? button({ text: hunts.busy === 'claim' ? 'Claiming…' : `Claim ${blend(s.prize)} BLEND`, variant: 'gold', busy: hunts.busy === 'claim', disabled: !!hunts.busy, class: 'hunt-go', onclick: () => void huntOps.claim(s) })
       : null,
     final && s.paid && s.trophyId === 0n
-      ? h('button', { class: `btn${hunts.busy === 'trophy' ? ' busy' : ''}`, text: hunts.busy === 'trophy' ? 'Landing…' : 'Land the trophy fish', title: 'The prize was paid without the fish. Anyone may send this; the fish goes to the winner.', disabled: !!hunts.busy, attrs: { type: 'button' }, onclick: () => void huntOps.trophy(s) })
+      ? button({ text: hunts.busy === 'trophy' ? 'Landing…' : 'Land the trophy fish', busy: hunts.busy === 'trophy', disabled: !!hunts.busy, title: 'The prize was paid without the fish. Anyone may send this; the fish goes to the winner.', onclick: () => void huntOps.trophy(s) })
       : null,
   );
 }
@@ -717,7 +722,7 @@ function sideView(): HTMLElement[] {
     hunts.attached === false ? h('p', { class: 'hunt-note warn', attrs: { role: 'status' }, text: 'The game is not taking seasonal casts from this hunt right now, so none are offered. Ordinary fishing is not affected.' }) : null,
     archiveSection(weeks, w),
     earlierSection(),
-    h('p', { class: 'hunt-also' }, 'Tournaments are retired: no new ones are announced. Their results and any prize not yet claimed are kept: ', h('a', { class: 'link', text: 'Legacy tournaments →', attrs: { href: '#/cup' } })),
+    h('p', { class: 'hunt-also' }, 'Tournaments are retired: no new ones are announced. Their results and any prize not yet claimed are kept: ', textLink({ href: '#/cup', text: 'Legacy tournaments →' })),
   ].filter((x): x is HTMLElement => !!x);
 }
 
@@ -806,7 +811,7 @@ function tackleSection(s: HuntSeason): HTMLElement | null {
             ? `A what-if, not your chance: ${missing.join(', ')}. Nothing is bought or equipped here.`
             : 'A what-if: everything in it is yours, but it is not what you have equipped. Nothing is equipped here: change your rod, lure or water at the pond.',
         ' ',
-        me && missing.length ? h('a', { class: 'link', text: 'Tackle shop →', attrs: { href: '#/tackle' } }) : null,
+        me && missing.length ? textLink({ href: '#/tackle', text: 'Tackle shop →' }) : null,
       );
 
   const base = `The base chance is ${oddsText(s.odds.baseChance)} per cast, with the free rod and a bare hook. Bonuses add up, they do not multiply, and stop at +${s.odds.maxBonus}%: ${oddsText(bestChance(s.odds))} at best.`;
@@ -818,7 +823,7 @@ function tackleSection(s: HuntSeason): HTMLElement | null {
       { class: 'hunt-try' },
       trying ? 'Trying on: ' : me ? 'Your setup: ' : 'Free tackle: ',
       h('b', { text: `${rodName(shown.rod)} · ${lureName(shown.lure)} · ${waterName(shown.water)}` }),
-      trying ? h('button', { class: 'link', text: me ? 'Back to mine' : 'Reset', onclick: () => ((tried = {}), emit()), attrs: { type: 'button' } }) : null,
+      trying ? textButton({ text: me ? 'Back to mine' : 'Reset', onclick: () => ((tried = {}), emit()) }) : null,
     ),
     h(
       'div',
@@ -840,7 +845,7 @@ function tackleSection(s: HuntSeason): HTMLElement | null {
       landingRule()
         ? 'These are the chances to hook the target, exactly as the hunt counts them. To keep the catch, the fish of that cast also has to bite and be reeled in; and somebody may hook the target before you. Neither is in these numbers. '
         : 'These are the chances to hook the target, exactly as the hunt counts them. Somebody may hook it before you: that is not in these numbers. ',
-      h('a', { class: 'link', text: 'Tackle shop →', attrs: { href: '#/tackle' } }),
+      textLink({ href: '#/tackle', text: 'Tackle shop →' }),
     ),
     me && s.minLevel > 1 && levelOfXp(save.xp) < s.minLevel ? h('p', { class: 'warn small', text: `This hunt starts at level ${s.minLevel}; you are level ${levelOfXp(save.xp)}.` }) : null,
   );
@@ -924,14 +929,9 @@ function archiveSection(weeks: Week[], shown: Week | null): HTMLElement {
     { class: 'hunt-history' },
     h('h3', { text: 'All seasons' }),
     rows.length ? h('div', { class: 'hunt-arc-list' }, rows) : h('p', { class: 'muted', text: 'No seasons yet.' }),
-    older > 0 ? h('button', { class: 'btn btn-sm', text: `Show older seasons (${older})`, attrs: { type: 'button' }, onclick: () => ((archiveShown += 8), emit()) }) : null,
+    older > 0 ? button({ text: `Show older seasons (${older})`, size: 'sm', onclick: () => ((archiveShown += 8), emit()) }) : null,
     older <= 0 && hunts.list.length < hunts.total
-      ? h('button', {
-          class: 'btn btn-sm',
-          text: loadingMore ? 'Loading…' : 'Load older seasons',
-          disabled: loadingMore,
-          attrs: { type: 'button' },
-          onclick: () => {
+      ? button({ text: loadingMore ? 'Loading…' : 'Load older seasons', size: 'sm', disabled: loadingMore, onclick: () => {
             loadingMore = true;
             emit();
             void showMoreHunts().finally(() => {
@@ -939,8 +939,7 @@ function archiveSection(weeks: Week[], shown: Week | null): HTMLElement {
               archiveShown += 8;
               emit();
             });
-          },
-        })
+          } })
       : null,
   );
 }
@@ -964,7 +963,7 @@ function earlierSection(): HTMLElement | null {
     if (s.winner) {
       end = [`${who(s.winner.player)} · ${s.paid ? 'claimed' : over ? 'not claimed yet' : 'not final'}`];
       if (mine && over && !s.paid) {
-        action = h('button', { class: `btn btn-sm${hunts.busy === 'earlier-claim' ? ' busy' : ''}`, text: hunts.busy === 'earlier-claim' ? 'Claiming…' : `Claim ${blend(s.prize)} BLEND`, disabled: !!hunts.busy, attrs: { type: 'button' }, onclick: () => void earlierOps.claim(e, s) });
+        action = button({ text: hunts.busy === 'earlier-claim' ? 'Claiming…' : `Claim ${blend(s.prize)} BLEND`, size: 'sm', busy: hunts.busy === 'earlier-claim', disabled: !!hunts.busy, onclick: () => void earlierOps.claim(e, s) });
       }
     } else if (!s.sponsor || statusNow(s, now) === 'cancelled') {
       end = ['did not run'];
@@ -973,7 +972,7 @@ function earlierSection(): HTMLElement | null {
     } else if (over) {
       end = ['no winner · prize goes back to its sponsor'];
       if (sponsor) {
-        action = h('button', { class: `btn btn-sm${hunts.busy === 'earlier-reclaim' ? ' busy' : ''}`, text: hunts.busy === 'earlier-reclaim' ? 'Taking it back…' : 'Take the prize back', disabled: !!hunts.busy, attrs: { type: 'button' }, onclick: () => void earlierOps.reclaim(e, s) });
+        action = button({ text: hunts.busy === 'earlier-reclaim' ? 'Taking it back…' : 'Take the prize back', size: 'sm', busy: hunts.busy === 'earlier-reclaim', disabled: !!hunts.busy, onclick: () => void earlierOps.reclaim(e, s) });
       }
     } else {
       end = ['closed early, no winner · prize goes back to its sponsor in ', until(s.finalAt)];
@@ -997,7 +996,7 @@ function earlierSection(): HTMLElement | null {
         'div',
         { class: 'hunt-arc' },
         h('ul', { class: 'hunt-arc-lines' }, e.seasons.map((s) => line(e, s))),
-        EXPLORER_URL ? h('a', { class: 'link small', text: `Contract ${shortAddr(e.address)} ↗`, attrs: { href: `${EXPLORER_URL}/address/${e.address}`, target: '_blank', rel: 'noopener' } }) : null,
+        EXPLORER_URL ? textLink({ href: `${EXPLORER_URL}/address/${e.address}`, text: `Contract ${shortAddr(e.address)} ↗`, external: true, class: 'small' }) : null,
       ),
     ),
   );
@@ -1059,17 +1058,10 @@ export function huntStrip(busy: boolean): HTMLElement | null {
       'div',
       { class: 'hunt-strip-head' },
       h('a', { class: 'hunt-strip-name', attrs: { href: '#/hunt' }, title: 'Open the Season Hunt page' }, h('span', { class: 'hunt-kicker', text: `Season Hunt${place}` }), h('b', { text: s.name }), h('span', { class: 'hunt-strip-prize', text: `${blend(s.prize)} BLEND` })),
-      h('button', {
-        class: `btn btn-sm hunt-switch${hunts.armed ? ' on' : ''}`,
-        text: hunts.armed ? 'Hunt: on' : 'Hunt: off',
-        title: hunts.armed ? 'Switch off: your casts become ordinary casts again' : 'Switch on: your casts in this season’s waters also count as attempts at its fish',
-        disabled: busy,
-        attrs: { type: 'button', 'aria-pressed': String(hunts.armed) },
-        onclick: () => armHunt(!hunts.armed),
-      }),
+      button({ text: hunts.armed ? 'Hunt: on' : 'Hunt: off', variant: hunts.armed ? 'gold' : 'default', size: 'sm', pressed: hunts.armed, disabled: busy, title: hunts.armed ? 'Switch off: your casts become ordinary casts again' : 'Switch on: your casts in this season’s waters also count as attempts at its fish', class: 'hunt-switch', onclick: () => armHunt(!hunts.armed) }),
     ),
     h('div', { class: blocker && hunts.armed ? 'hunt-strip-line warn' : 'hunt-strip-line', text: line }),
-    ticket ? h('div', { class: 'hunt-strip-hit' }, ticketButton(s, save, 'btn btn-primary btn-sm'), h('span', { class: 'muted small', text: 'once per wallet, burned' })) : null,
+    ticket ? h('div', { class: 'hunt-strip-hit' }, ticketButton(s, save, { variant: 'primary', size: 'sm' }), h('span', { class: 'muted small', text: 'once per wallet, burned' })) : null,
     status ? h('div', { class: `hunt-strip-last${last?.result === 'recorded' && waiting === 0 ? ' win' : ''}`, text: status }) : null,
     ...onLine.map((p) => h('div', { class: 'hunt-strip-hit' }, h('b', { text: `Cast #${p.seq + 1} hooked the ${fishName(s)}!` }), h('span', { class: 'small' }, 'Land the fish on your line to keep it · ', until(p.deadline)))),
     ...hits.map((p) =>
@@ -1077,7 +1069,7 @@ export function huntStrip(busy: boolean): HTMLElement | null {
         'div',
         { class: 'hunt-strip-hit' },
         h('b', { text: `Cast #${p.seq + 1} hooked the ${fishName(s)}!` }),
-        h('button', { class: `btn btn-primary btn-sm${hunts.busy === 'record' ? ' busy' : ''}`, text: hunts.busy === 'record' ? 'Confirming…' : 'Confirm the catch', disabled: !!hunts.busy, attrs: { type: 'button' }, onclick: () => void huntOps.record(p) }),
+        button({ text: hunts.busy === 'record' ? 'Confirming…' : 'Confirm the catch', variant: 'primary', size: 'sm', busy: hunts.busy === 'record', disabled: !!hunts.busy, onclick: () => void huntOps.record(p) }),
         h('span', { class: 'muted small' }, 'within ', until(p.deadline)),
       ),
     ),

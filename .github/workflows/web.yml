@@ -42,3 +42,5 @@ jobs:
         run: pnpm test
       - name: Production build
         run: pnpm build
+      - name: The catalogue of the interface kit builds
+        run: pnpm build-storybook

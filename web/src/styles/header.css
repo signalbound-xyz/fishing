@@ -208,50 +208,9 @@
   text-transform: uppercase;
   color: var(--muted);
 }
-.set-times {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 2px;
-  padding: 2px;
-  background: var(--bg-deep);
-  box-shadow: inset 0 0 0 1px var(--line-soft);
-}
-.set-time {
-  display: grid;
-  justify-items: center;
-  gap: 5px;
-  min-height: 44px;
-  padding: 7px 0 6px;
-  border: 0;
-  border-radius: 0;
-  background: none;
-  color: var(--text-2);
-  font: 600 10px/1 var(--font-body);
-  letter-spacing: 0.01em;
-  cursor: pointer;
-}
-.set-time:hover {
-  background: var(--panel-2);
-  color: var(--text);
-}
-.set-time.active {
-  background: var(--panel);
-  color: var(--accent-hi);
-  box-shadow: inset 0 0 0 1px var(--line), inset 0 -2px 0 var(--accent);
-}
-.set-time:focus-visible,
 .set-mute:focus-visible {
   outline: 2px solid var(--accent-hi);
   outline-offset: 1px;
-}
-.set-time-art {
-  display: grid;
-  place-items: center;
-  height: 18px;
-}
-.set-time .pxi {
-  width: 18px;
-  height: 18px;
 }
 .set-mute {
   display: flex;
@@ -281,10 +240,6 @@
 .set-mute .pxi {
   width: 18px;
   height: 18px;
-}
-.pop .sound-amb {
-  grid-template-columns: auto 1fr;
-  min-height: 28px;
 }
 
 /* the account menu: who, then what they can do, with the way out set apart */
@@ -325,15 +280,6 @@
   font: 500 12px/1 var(--font-body);
   font-variant-numeric: tabular-nums;
   color: var(--muted);
-}
-.acct-type {
-  padding: 3px 5px 2px;
-  font: 600 10px/1 var(--font-body);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--text-2);
-  background: var(--panel-3);
-  box-shadow: inset 0 0 0 1px var(--line-soft);
 }
 .pop-group {
   display: grid;

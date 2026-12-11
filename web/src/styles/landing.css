@@ -325,19 +325,6 @@ a.brand {
   color: var(--text);
   font-size: 16px;
 }
-.ld-pill {
-  padding: 4px 8px 3px;
-  font: 700 10px/1 var(--font-px);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--r4);
-  box-shadow: inset 0 0 0 1px var(--r4);
-}
-.ld-pill.live {
-  color: var(--ink);
-  background: var(--ok);
-  box-shadow: none;
-}
 .ld-go {
   color: var(--accent-hi);
   font-weight: 600;

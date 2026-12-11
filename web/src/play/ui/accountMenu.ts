@@ -15,6 +15,7 @@ import type { HeaderHandlers } from '../../ui/header';
 import { definePop, popButton, type PopApi } from '../../ui/popover';
 import { toast } from '../../ui/toast';
 import { CHAIN } from '../ops';
+import { badge } from '../../ui/badge';
 
 const self = (): AccountSelf => ({
   address: state.wallet?.address ?? null,
@@ -115,7 +116,7 @@ definePop({
           { class: 'acct-who' },
           h('span', { class: 'acct-name', text: m.name, title: m.address ?? undefined }),
           m.short ? h('span', { class: 'acct-addr', text: m.short, title: m.address ?? undefined }) : null,
-          m.type ? h('span', { class: 'acct-type', text: m.type }) : null,
+          m.type ? badge(m.type, { small: true, class: 'acct-type' }) : null,
         ),
       ),
       ...groups,

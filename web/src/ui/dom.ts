@@ -184,6 +184,9 @@ const ICONS: Record<string, [number, number, string]> = {
   pearl: [7, 7, '2,0,3,1,--pearl;1,1,5,1,--pearl;0,2,7,3,--pearl;1,5,5,1,--pearl;2,6,3,1,--pearl;2,2,1,1,--text;5,4,1,1,--bg-deep'],
 };
 
+/** Every icon there is, for the catalogue. */
+export const ICON_NAMES: readonly string[] = Object.keys(ICONS);
+
 export function icon(name: keyof typeof ICONS, label?: string): SVGSVGElement {
   const [w, hgt, rects] = ICONS[name];
   const ns = 'http://www.w3.org/2000/svg';

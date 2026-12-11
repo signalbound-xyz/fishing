@@ -26,6 +26,10 @@ import { getSave, rev } from '../state';
 import { pearl, rarityTag } from './fmt';
 import { masteryBadge } from './masteryBadge';
 import { renderSpecials, specialsSig } from './trophies';
+import { button } from '../../ui/button';
+import { badge } from '../../ui/badge';
+import { tabs } from '../../ui/tabs';
+import { foldHead } from '../../ui/fold';
 
 export type CollectionView = 'species' | 'special' | 'achievements';
 const VIEWS: [CollectionView, string][] = [
@@ -60,13 +64,7 @@ export function openCollection(v: CollectionView): void {
  */
 export function claimButton(id: string, reward: number): HTMLElement {
   const busy = claiming(id);
-  return h('button', {
-    class: `btn btn-primary btn-sm${busy ? ' busy' : ''}`,
-    text: busy ? 'Claiming…' : `Claim ${pearl(reward)} PEARL`,
-    title: busy ? 'Waiting for the transaction' : undefined,
-    disabled: busy,
-    attrs: busy ? { type: 'button', 'aria-busy': 'true' } : { type: 'button' },
-    onclick: () => {
+  return button({ text: busy ? 'Claiming…' : `Claim ${pearl(reward)} PEARL`, variant: 'primary', size: 'sm', busy: busy, disabled: busy, title: busy ? 'Waiting for the transaction' : undefined, onclick: () => {
       // a refused or failed transaction has already been reported (play/chain.ts); this is for anything else
       claim(id).then(
         (got) => got !== undefined && toast(`+${pearl(got)} PEARL`, 'ok'),
@@ -75,8 +73,7 @@ export function claimButton(id: string, reward: number): HTMLElement {
           toast(`Claim reward: ${friendlyError(e)}`, 'err');
         },
       );
-    },
-  });
+    } });
 }
 
 /** What a species still owes the tier its water is working on, as the line under its card. */
@@ -138,7 +135,7 @@ function masteryOverview(all: LocationMastery[]): HTMLElement {
       'div',
       { class: 'mastery-sum-head' },
       h('h3', { text: 'Water mastery' }),
-      h('span', { class: `badge${sum.tiers ? ' badge-on' : ''}`, text: sum.title }),
+      badge(sum.title, { tone: sum.tiers ? 'ok' : 'neutral' }),
       h('div', { class: 'spacer' }),
       h('span', {
         class: 'muted small',
@@ -225,17 +222,12 @@ function species(s: Save): HTMLElement[] {
       'div',
       { class: 'toolbar' },
       h('span', { class: 'muted', text: `Discovered ${st.discovered}/${st.total} species` }),
-      h('span', { class: 'badge', text: st.title }),
+      badge(st.title),
       h('div', { class: 'spacer' }),
-      h('button', {
-        class: 'btn btn-sm btn-ghost',
-        text: allOpen ? 'Fold all waters' : 'Unfold all waters',
-        attrs: { type: 'button' },
-        onclick: () => {
+      button({ text: allOpen ? 'Fold all waters' : 'Unfold all waters', variant: 'ghost', size: 'sm', onclick: () => {
           openWaters = new Set(allOpen ? [] : LOCATIONS.map((l) => l.id));
           redraw();
-        },
-      }),
+        } }),
     ),
     h('p', { class: 'muted small', text: 'A species stays discovered even after you sell every specimen.' }),
     masteryOverview(mastery),
@@ -259,17 +251,10 @@ function species(s: Save): HTMLElement[] {
           h(
             'h3',
             null,
-            h(
-              'button',
-              {
-                class: 'dex-fold',
-                attrs: { type: 'button', 'aria-expanded': String(open), 'aria-controls': bodyId },
-                onclick: () => {
+            foldHead({ open: open, controls: bodyId, class: 'dex-fold', ontoggle: () => {
                   if (!waters.delete(loc.id)) waters.add(loc.id);
                   redraw();
-                },
-              },
-              h('span', { class: 'dd-caret', attrs: { 'aria-hidden': 'true' } }),
+                } },
               unlocked ? null : icon('lock', 'Locked'),
               h('span', { text: loc.name }),
               h('span', { class: 'dex-count', text: `${p.have}/${p.of}` }),
@@ -302,7 +287,7 @@ function collector(s: Save): HTMLElement[] {
     h(
       'section',
       { class: 'shop-sec' },
-      h('div', { class: 'dex-head' }, h('h3', { text: 'Master Collector' }), h('div', { class: 'spacer' }), h('span', { class: 'badge', text: st.title })),
+      h('div', { class: 'dex-head' }, h('h3', { text: 'Master Collector' }), h('div', { class: 'spacer' }), badge(st.title)),
       h(
         'div',
         { class: 'tk-lo-out' },
@@ -338,18 +323,14 @@ function render(): HTMLElement[] {
     special: s.specialsFound.length ? String(s.specialsFound.length) : '',
     achievements: toClaim ? `${toClaim} to claim` : '',
   };
-  const nav = h(
-    'div',
-    { class: 'chips dex-nav', attrs: { role: 'tablist', 'aria-label': 'Collection sections' } },
-    VIEWS.map(([k, label]) =>
-      h(
-        'button',
-        { class: `chip${view === k ? ' active' : ''}${k === 'achievements' && toClaim ? ' chip-ready' : ''}`, attrs: { type: 'button', role: 'tab', 'aria-selected': String(view === k) }, onclick: () => openCollection(k) },
-        label,
-        count[k] ? h('span', { class: 'chip-n', text: count[k] }) : null,
-      ),
-    ),
-  );
+  const nav = tabs({
+    kind: 'chips',
+    label: 'Collection sections',
+    items: VIEWS.map(([k, label]) => ({ id: k, label, count: count[k], ready: k === 'achievements' && !!toClaim })),
+    active: view,
+    onpick: (k) => openCollection(k),
+    class: 'dex-nav',
+  });
   const body = view === 'species' ? species(s) : view === 'special' ? renderSpecials(redraw) : collector(s);
   return [nav, h('div', { class: `dex-view dex-view-${view}`, attrs: { role: 'tabpanel' } }, body)];
 }

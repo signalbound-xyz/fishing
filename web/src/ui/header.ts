@@ -1,6 +1,7 @@
 import { FLUENT_CONFIGURED } from '../fluent';
 import { state } from '../store';
 import { h, icon } from './dom';
+import { button } from './button';
 
 export interface HeaderHandlers {
   connectFluent(): void;
@@ -18,14 +19,7 @@ export function fluentButton(on: HeaderHandlers): HTMLElement {
   }
   // stays clickable while restoring: if the widget never finishes initializing, the player can still retry
   const pending = state.fluentStatus === 'connecting';
-  return h(
-    'button',
-    {
-      class: 'btn btn-primary btn-wallet',
-      disabled: state.connecting,
-      title: 'Sign in with a Fluent ID or connect a wallet',
-      onclick: on.connectFluent,
-    },
+  return button({ variant: 'primary', disabled: state.connecting, title: 'Sign in with a Fluent ID or connect a wallet', class: 'btn-wallet', onclick: on.connectFluent },
     icon('bobber'),
     pending ? 'Fluent…' : 'Connect with Fluent',
   );

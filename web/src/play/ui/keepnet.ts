@@ -14,6 +14,9 @@ import { fishArt } from '../fishSprite';
 import { ops } from '../ops';
 import { getSave, rev } from '../state';
 import { ago, pearl, qualityTag, rarityTag } from './fmt';
+import { button, textLink } from '../../ui/button';
+import { badge } from '../../ui/badge';
+import { emptyNote } from '../../ui/panel';
 
 type Sort = 'date' | 'rarity' | 'weight' | 'value';
 const SORTS: [Sort, string][] = [
@@ -99,33 +102,17 @@ function render(rerender: () => void): HTMLElement[] {
   const actions = h(
     'div',
     { class: 'toolbar' },
-    h('button', {
-      class: 'btn btn-ghost btn-sm',
-      disabled: eligible.length === 0,
-      text: eligible.length > 0 && eligible.every((f) => selected.has(f.id)) ? 'Deselect all' : 'Select all',
-      onclick: () => {
+    button({ text: eligible.length > 0 && eligible.every((f) => selected.has(f.id)) ? 'Deselect all' : 'Select all', variant: 'ghost', size: 'sm', disabled: eligible.length === 0, onclick: () => {
         if (eligible.every((f) => selected.has(f.id))) eligible.forEach((f) => selected.delete(f.id));
         else eligible.forEach((f) => selected.add(f.id));
         confirming = null;
         rerender();
-      },
-    }),
+      } }),
     h('div', { class: 'spacer' }),
-    h('button', {
-      class: `btn btn-sm${armed('sel', picked) ? ' btn-danger' : ' btn-primary'}`,
-      disabled: picked.length === 0,
-      text: armed('sel', picked) ? `Confirm: ${valuableIn(picked)} valuable fish` : `Sell selected (${picked.length}) · ${pearl(pickedValue)}`,
-      onclick: () => sell(picked, 'sel'),
-    }),
-    h('button', {
-      class: `btn btn-sm${armed('all', eligible) ? ' btn-danger' : ''}`,
-      disabled: eligible.length === 0,
-      title: 'Sells every fish shown here except your favorites (★, the fish in your Trophy Room) and special fish',
-      text: armed('all', eligible) ? `Confirm: ${valuableIn(eligible)} valuable fish` : `Sell all (${eligible.length}) · ${pearl(eligibleValue)}`,
-      onclick: () => sell(eligible, 'all'),
-    }),
+    button({ text: armed('sel', picked) ? `Confirm: ${valuableIn(picked)} valuable fish` : `Sell selected (${picked.length}) · ${pearl(pickedValue)}`, variant: armed('sel', picked) ? 'danger' : 'primary', size: 'sm', disabled: picked.length === 0, onclick: () => sell(picked, 'sel') }),
+    button({ text: armed('all', eligible) ? `Confirm: ${valuableIn(eligible)} valuable fish` : `Sell all (${eligible.length}) · ${pearl(eligibleValue)}`, variant: armed('all', eligible) ? 'danger' : 'default', size: 'sm', disabled: eligible.length === 0, title: 'Sells every fish shown here except your favorites (★, the fish in your Trophy Room) and special fish', onclick: () => sell(eligible, 'all') }),
   );
-  if (s.fish.length === 0) return [toolbar, h('p', { class: 'empty', text: 'Your keepnet is empty. Go cast a line!' })];
+  if (s.fish.length === 0) return [toolbar, emptyNote('Your keepnet is empty. Go cast a line!')];
   const savedCount = s.fish.filter((f) => f.isFavorite).length;
   // said in words, next to the buttons it changes: on a phone there is no hover to explain a star
   const about = h(
@@ -135,7 +122,7 @@ function render(rerender: () => void): HTMLElement[] {
     h('span', null, 'Save your favorite catches to protect them from selling.', savedCount ? ` ${savedCount} in your Trophy Room: Sell all skips ${savedCount === 1 ? 'it' : 'them'}.` : ' Tap ☆ Save on a fish and it hangs in your Trophy Room.'),
     h('div', { class: 'spacer' }),
     // the room is a page of its own: one link to it, with what is in it
-    h('a', { class: 'link', text: savedCount ? `My Trophy Room · ${savedCount} ${savedCount === 1 ? 'trophy' : 'trophies'} →` : 'My Trophy Room →', attrs: { href: '#/room' } }),
+    textLink({ href: '#/room', text: savedCount ? `My Trophy Room · ${savedCount} ${savedCount === 1 ? 'trophy' : 'trophies'} →` : 'My Trophy Room →' }),
   );
 
   const grid = h(
@@ -166,7 +153,7 @@ function render(rerender: () => void): HTMLElement[] {
         },
         fishArt(f.speciesId),
         h('span', { class: 'item-name', text: sp.name }),
-        h('span', { class: 'item-tags' }, rarityTag(f.rarity), qualityTag(f.quality), f.isSpecial ? h('span', { class: 'badge', text: 'Special' }) : null),
+        h('span', { class: 'item-tags' }, rarityTag(f.rarity), qualityTag(f.quality), f.isSpecial ? badge('Special') : null),
         h('span', { class: 'item-meta' }, h('span', { text: fmtWeight(f.weight) }), h('span', { class: 'pearl', text: `${pearl(worth(f))} P${isFresh(f, now) ? ' · fresh' : ''}`, title: isFresh(f, now) ? `Fresh catch: +20% for 10 minutes after landing, then ${pearl(f.sellPrice)}` : '' })),
         f.isFavorite ? h('span', { class: 'saved-mark', text: 'In Trophy Room · not for sale' }) : null,
         h('button', {
@@ -180,7 +167,7 @@ function render(rerender: () => void): HTMLElement[] {
             ops.toggleFavorite(f.id);
           },
         }),
-        on ? h('span', { class: 'check', text: '✓' }) : null,
+        on ? h('span', { class: 'pick-mark', text: '✓' }) : null,
       );
       card.addEventListener('keydown', (e) => {
         if ((e.key === 'Enter' || e.key === ' ') && e.target === card) {
@@ -191,5 +178,5 @@ function render(rerender: () => void): HTMLElement[] {
       return card;
     }),
   );
-  return [toolbar, actions, about, shown.length ? grid : h('p', { class: 'empty', text: 'No fish match these filters.' })];
+  return [toolbar, actions, about, shown.length ? grid : emptyNote('No fish match these filters.')];
 }

@@ -82,6 +82,7 @@ import { celebrateLevel } from './levelup';
 import { showPrizeReveal } from './prize';
 import { castForHunt } from '../hunt';
 import { huntCastArmed, huntStrip, huntStripSig } from './hunt';
+import { button, textButton, textLink } from '../../ui/button';
 
 /** 'landing' exists on the contracts only: the reel transaction is on its way. */
 type Phase = 'idle' | 'casting' | 'waiting' | 'bite' | 'landing' | 'reeling' | 'result';
@@ -107,8 +108,8 @@ export function initPond(sceneHost: HTMLElement, controlsHost: HTMLElement): () 
   statusEl = h('div', { class: 'scene-status' });
   overlayEl = h('div', { class: 'scene-overlay hidden' });
   lockEl = h('div', { class: 'scene-lock hidden' });
-  hookBtn = h('button', { class: 'btn btn-reel hidden', text: 'Hook!', onclick: () => doHook() });
-  landBtn = h('button', { class: 'btn btn-reel hidden', text: 'Land it', title: 'Send the settlement transaction again', onclick: () => void settleOnChain() });
+  hookBtn = button({ text: 'Hook!', class: 'btn-reel hidden', onclick: () => doHook() });
+  landBtn = button({ text: 'Land it', title: 'Send the settlement transaction again', class: 'btn-reel hidden', onclick: () => void settleOnChain() });
   reelEl = h('div', { class: 'reel hidden' });
   coachEl = h('div', { class: 'coach-scene hidden', attrs: { role: 'status' } });
   sceneHost.append(canvas, statusEl, coachEl, lockEl, hookBtn, landBtn, reelEl, overlayEl);
@@ -752,7 +753,7 @@ function startReel(p: ReelParams, headStart: number, d: Difficulty): void {
   // the fish is dragged in by the hook in its mouth, on a taut line from the angler
   fishEl = h('div', { class: 'haul-fish' }, icon('hook'), icon('fish'));
   tautEl = h('div', { class: 'haul-taut' });
-  holdBtn = h('button', { class: 'btn btn-primary reel-hold', text: 'Hold to reel' });
+  holdBtn = button({ text: 'Hold to reel', variant: 'primary', class: 'reel-hold' });
   const down = (e: Event): void => {
     e.preventDefault();
     holding = true;
@@ -899,7 +900,7 @@ function startFight(plan: CastFight): void {
   );
   fishEl = h('div', { class: 'haul-fish' }, icon('hook'), icon('fish'));
   tautEl = h('div', { class: 'haul-taut' });
-  holdBtn = h('button', { class: 'btn btn-primary reel-hold', text: 'Hold to reel' });
+  holdBtn = button({ text: 'Hold to reel', variant: 'primary', class: 'reel-hold' });
   holdBtn.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     holding = true;
@@ -1151,19 +1152,13 @@ function showCatch(l: Landing, fightLine: string | null = null): void {
     keepEl.replaceChildren(
       ...[
         notable && !isSaved ? h('div', { class: 'note', text: 'A catch worth keeping? Save it: it hangs in your Trophy Room and no Sell button will take it.' }) : null,
-        isSaved ? h('div', { class: 'note saved-mark' }, '★ Saved to your Trophy Room · protected from selling · ', h('a', { class: 'link', text: 'Open my Trophy Room →', attrs: { href: '#/room' } })) : null,
+        isSaved ? h('div', { class: 'note saved-mark' }, '★ Saved to your Trophy Room · protected from selling · ', textLink({ href: '#/room', text: 'Open my Trophy Room →' })) : null,
       ].filter((x) => x !== null),
     );
     actionsEl.replaceChildren(
       ...[
         canQuickSell && !isSaved
-          ? h('button', {
-              class: `btn${selling ? ' busy' : ''}`,
-              text: selling ? 'Selling…' : `Sell now · ${pearl(saleValue(f, Date.now()))}`,
-              title: selling ? 'Waiting for the transaction' : undefined,
-              disabled: selling,
-              attrs: { type: 'button', ...(selling ? { 'aria-busy': 'true' } : {}) },
-              onclick: () => {
+          ? button({ text: selling ? 'Selling…' : `Sell now · ${pearl(saleValue(f, Date.now()))}`, busy: selling, disabled: selling, title: selling ? 'Waiting for the transaction' : undefined, onclick: () => {
                 if (selling) return;
                 selling = true;
                 paint();
@@ -1178,25 +1173,24 @@ function showCatch(l: Landing, fightLine: string | null = null): void {
                     if (earned !== undefined) hideOverlay();
                     else paint();
                   });
-              },
-            })
+              } })
           : null,
         // only a fish that is really in the keepnet can be saved (after a failed read it is not there yet)
         mine
-          ? h('button', {
-              class: `btn save-btn${isSaved ? ' on' : notable ? ' hot' : ''}`,
+          ? button({
               text: isSaved ? '★ Saved' : '☆ Save fish',
+              pressed: isSaved,
               title: isSaved ? 'In your Trophy Room, protected from selling. Tap to remove it from your favorites' : 'Hangs it in your Trophy Room and keeps it out of every sale',
               // a fish on its way to being sold is not saved at the same time
               disabled: selling,
-              attrs: { type: 'button', 'aria-pressed': String(isSaved) },
+              class: `save-btn${isSaved ? ' on' : notable ? ' hot' : ''}`,
               onclick: () => {
                 ops.toggleFavorite(f.id);
                 paint();
               },
             })
           : null,
-        h('button', { class: 'btn btn-primary', text: 'Continue fishing', attrs: { type: 'button' }, onclick: hideOverlay }),
+        button({ text: 'Continue fishing', variant: 'primary', onclick: hideOverlay }),
       ].filter((x) => x !== null),
     );
   };
@@ -1239,15 +1233,9 @@ function purchaseOffer(s: Save, loc: LocationDef): HTMLElement | null {
     'div',
     { class: 'loc-buy' },
     h('p', { class: 'small' }, h('span', { class: 'muted', text: 'Or buy access: ' }), `${pearl(offer.price)} PEARL, from level ${offer.level} (you are level ${levelOf(s.xp)})`),
-    h(
-      'button',
-      {
-        class: 'btn btn-sm btn-primary',
-        disabled: st !== 'ok' || pondBusy(),
-        onclick: async () => {
+    button({ variant: 'primary', size: 'sm', disabled: st !== 'ok' || pondBusy(), onclick: async () => {
           if (await ops.buyLocation(loc.id)) toast(`${loc.name} unlocked: ${pearl(offer.price)} PEARL paid`, 'ok');
-        },
-      },
+        } },
       label,
     ),
   );
@@ -1282,7 +1270,7 @@ const signed = (n: number): string => (n > 0 ? `+${n}` : String(n));
 function controlsSkeleton(): HTMLElement[] {
   const tile = (k: string): HTMLElement => h('div', { class: 'tk-big' }, h('span', { class: 'k', text: k }), blank('00%', 'v'), blank('from the lure', 'd'));
   return [
-    h('div', { class: 'cast-row', attrs: { 'aria-busy': 'true', 'aria-label': 'Loading your game', role: 'status' } }, blankBtn('Connect to cast', 'btn btn-cast'), h('div', { class: 'cast-info' }, h('div', null, blank('Costs 1 energy · you have 20')))),
+    h('div', { class: 'cast-row', attrs: { 'aria-busy': 'true', 'aria-label': 'Loading your game', role: 'status' } }, blankBtn('Connect to cast', { variant: 'primary', size: 'lg' }), h('div', { class: 'cast-info' }, h('div', null, blank('Costs 1 energy · you have 20')))),
     h(
       'section',
       { class: 'picker', attrs: { 'aria-busy': 'true' } },
@@ -1297,7 +1285,7 @@ function controlsSkeleton(): HTMLElement[] {
     h(
       'section',
       { class: 'picker', attrs: { 'aria-busy': 'true' } },
-      h('div', { class: 'picker-head' }, h('h3', { text: 'Tackle' }), h('a', { class: 'link', text: 'Tackle shop →', attrs: { href: '#/tackle' } })),
+      h('div', { class: 'picker-head' }, h('h3', { text: 'Tackle' }), textLink({ href: '#/tackle', text: 'Tackle shop →' })),
       h('div', { class: 'gear' }, blankBox(84), blankBox(84)),
       h('div', { class: 'tk-lo-out bonus-row' }, tile('Bite chance'), tile('Green zone'), tile('Rare odds'), tile('Fish weight')),
     ),
@@ -1316,19 +1304,12 @@ function coachCard(step: CoachStep): HTMLElement {
     h(
       'div',
       { class: 'coach-act' },
-      h('button', {
-        class: 'btn btn-sm',
-        text: 'Got it',
-        attrs: { type: 'button' },
-        onclick: () => {
+      button({ text: 'Got it', size: 'sm', onclick: () => {
           retireTips(step);
           emit();
-        },
-      }),
-      h('button', {
-        class: 'link',
+        } }),
+      textButton({
         text: 'Skip tips',
-        attrs: { type: 'button' },
         onclick: () => {
           skipTips();
           emit();
@@ -1371,8 +1352,8 @@ function renderControlsView(): HTMLElement[] {
       { class: 'cast-row' },
       // nobody is signed in: the big button is the way in, not a dead Cast
       guest
-        ? h('button', { class: 'btn btn-cast btn-wallet', attrs: { type: 'button' }, onclick: openFluentConnect }, icon('bobber'), 'Connect to cast')
-        : h('button', { class: `btn btn-cast${hunting ? ' btn-hunt' : ''}`, disabled: busy || !!reason, title: hunting ? `A seasonal cast: an ordinary cast that is also an attempt at the season’s fish (${hunting.name})` : undefined, onclick: doCast }, busy ? 'In the water…' : hunting ? 'Hunt cast' : 'Cast'),
+        ? button({ variant: 'primary', size: 'lg', class: 'btn-wallet', onclick: openFluentConnect }, icon('bobber'), 'Connect to cast')
+        : button({ variant: hunting ? 'gold' : 'primary', size: 'lg', disabled: busy || !!reason, title: hunting ? `A seasonal cast: an ordinary cast that is also an attempt at the season’s fish (${hunting.name})` : undefined, onclick: doCast }, busy ? 'In the water…' : hunting ? 'Hunt cast' : 'Cast'),
       guest
         ? null
         : h(
@@ -1472,7 +1453,7 @@ function renderControlsView(): HTMLElement[] {
     h(
       'section',
       { class: 'picker' },
-      h('div', { class: 'picker-head' }, h('h3', { text: 'Tackle' }), h('a', { class: 'link', text: 'Tackle shop →', attrs: { href: '#/tackle' } })),
+      h('div', { class: 'picker-head' }, h('h3', { text: 'Tackle' }), textLink({ href: '#/tackle', text: 'Tackle shop →' })),
       tip === 'tackle' ? coachCard(tip) : null,
       h(
         'div',
@@ -1488,18 +1469,11 @@ function renderControlsView(): HTMLElement[] {
             rod.wear > 0 ? segBar(own.durability, rod.wear, 8, 'dur') : null,
             h('span', { class: broken ? 'warn small' : 'muted small', text: rod.wear > 0 ? `durability ${own.durability}/${rod.wear}` : 'never wears out' }),
             repair > 0
-              ? h('button', {
-                  class: 'btn btn-sm',
-                  text: `Repair · ${pearl(repair)}`,
-                  title:
-                    s.pearl < repair
+              ? button({ text: `Repair · ${pearl(repair)}`, size: 'sm', disabled: busy || s.pearl < repair, title: s.pearl < repair
                       ? `Not enough PEARL: the repair costs ${pearl(repair)}, you have ${pearl(Math.floor(s.pearl))}. Sell fish to earn ${pearl(Math.ceil(repair - s.pearl))} more.`
                       : busy
                         ? 'Finish this cast first'
-                        : `Restores durability from ${own.durability} to ${rod.wear}`,
-                  disabled: busy || s.pearl < repair,
-                  onclick: () => void ops.repairRod(rod.id),
-                })
+                        : `Restores durability from ${own.durability} to ${rod.wear}`, onclick: () => void ops.repairRod(rod.id) })
               : null,
           ),
         ),

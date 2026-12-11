@@ -14,6 +14,8 @@
     "sfx": "node scripts/make-sfx.mjs",
     "preview": "vite preview --port 4173",
     "typecheck": "tsc --noEmit",
+    "storybook": "storybook dev --port 6006 --no-open",
+    "build-storybook": "storybook build --output-dir storybook-static",
     "test": "vitest run && node scripts/build-api.mjs --check",
     "sim": "vitest run --config vitest.sim.config.ts sim/balance.sim.ts",
     "sim:audit": "vitest run --config vitest.sim.config.ts sim/audit.sim.ts",
@@ -26,7 +28,7 @@
     "live:reel": "vitest run --config vitest.live.config.ts live/reel.live.ts"
   },
   "dependencies": {
-    "@fluent.xyz/connect": "0.9.0",
+    "@fluent.xyz/connect": "0.9.2",
     "@fontsource/ibm-plex-sans": "5.3.0",
     "@fontsource/silkscreen": "5.3.0",
     "@tanstack/react-query": "5.107.1",
@@ -36,9 +38,11 @@
     "wagmi": "2.19.5"
   },
   "devDependencies": {
+    "@storybook/html-vite": "10.6.9",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
     "happy-dom": "21.0.4",
+    "storybook": "10.6.9",
     "typescript": "6.0.3",
     "vite": "8.3.2",
     "vitest": "5.1.0"

@@ -26,6 +26,9 @@ import { getSave, rev } from '../state';
 import { pearl } from './fmt';
 import { blankBox, whilePlayerLoads } from './skeleton';
 import { SCORE_RULE, resetCountdown, tickWeek } from './weekLog';
+import { button, linkButton, textButton, textLink } from '../../ui/button';
+import { badge } from '../../ui/badge';
+import { emptyNote, notice } from '../../ui/panel';
 
 /** The rankings the page can show. One today; a later one is added here and gets a tab by itself. */
 const CATEGORIES = [{ id: 'week', label: 'Weekly score' }] as const;
@@ -69,7 +72,7 @@ function head(week: number): HTMLElement {
       'div',
       { class: 'rk-title' },
       h('h1', { text: 'Leaderboard' }),
-      CATEGORIES.length > 1 ? h('div', { class: 'chips' }, CATEGORIES.map((c) => h('span', { class: 'chip active', text: c.label }))) : h('span', { class: 'badge', text: CATEGORIES[0].label }),
+      ...CATEGORIES.map((c) => badge(c.label)),
       h('div', { class: 'spacer' }),
       h('span', { class: 'rk-period', title: 'A week runs from Thursday 00:00 UTC to the next Thursday 00:00 UTC' }, `Week of ${period(week)} (UTC)`, ' · ', resetCountdown('rk-reset')),
     ),
@@ -77,12 +80,14 @@ function head(week: number): HTMLElement {
       'p',
       { class: 'muted small rk-about' },
       `Every angler who landed a fish this week, by the sum of their ${COUNTED_CATCHES} best catches. Nothing is won here: the game's prize competition is the `,
-      h('a', { class: 'link', text: 'Season Hunt', attrs: { href: '#/hunt' } }),
+      textLink({ href: '#/hunt', text: 'Season Hunt', inline: true }),
       '. ',
-      h('button', {
-        class: 'link',
+      textButton({
         text: rulesOpen ? 'Hide how scores are counted' : 'How scores are counted',
-        attrs: { type: 'button', id: 'rk-rules-toggle', 'aria-expanded': String(rulesOpen), 'aria-controls': 'rk-rules' },
+        inline: true,
+        id: 'rk-rules-toggle',
+        expanded: rulesOpen,
+        controls: 'rk-rules',
         onclick: () => {
           rulesOpen = !rulesOpen;
           emit();
@@ -103,10 +108,10 @@ function head(week: number): HTMLElement {
 /** What the page may say about the table: is it all of the week, a part, or old? */
 function tableNote(): HTMLElement | null {
   if (!CHAIN) {
-    return h('p', { class: 'note-demo small' }, h('span', { class: 'badge badge-demo', text: 'Demo' }), ' The other anglers are generated for preview in the local game. They are not real players.');
+    return notice(badge('Demo', { tone: 'warn' }), ' The other anglers are generated for preview in the local game. They are not real players.');
   }
   const b = board;
-  const retry = h('button', { class: 'btn btn-sm', text: 'Try again', attrs: { type: 'button', id: 'rk-retry' }, disabled: b.busy, onclick: () => void refreshBoard(true) });
+  const retry = button({ text: 'Try again', size: 'sm', disabled: b.busy, id: 'rk-retry', onclick: () => void refreshBoard(true) });
   if (b.status === 'error') {
     return h(
       'div',
@@ -140,7 +145,7 @@ function position(mineCount: number, total: number, mine: Row | null, of: number
   const card = (title: string, ...more: (Node | string | null)[]): HTMLElement => h('section', { class: 'card rk-me', attrs: { 'aria-label': 'Your position' } }, h('div', { class: 'rk-me-rank' }, h('span', { class: 'k', text: 'Your position' }), h('span', { class: 'v', text: title })), ...more);
   if (CHAIN && !state.wallet) return card('—', h('p', { class: 'muted small', text: 'Sign in to see where you stand this week.' }));
   if (mineCount === 0) {
-    return card('Not ranked yet', h('p', { class: 'muted small', text: 'Land a fish this week and you are on the board.' }), h('a', { class: 'btn btn-sm btn-primary', text: 'Go fishing', attrs: { href: '#/' } }));
+    return card('Not ranked yet', h('p', { class: 'muted small', text: 'Land a fish this week and you are on the board.' }), linkButton({ href: '#/', text: 'Go fishing', size: 'sm', variant: 'primary' }));
   }
   const place =
     complete && mine
@@ -165,7 +170,7 @@ function tableRow(r: Row, places: boolean): HTMLElement {
     'tr',
     { class: r.you ? 'me' : '', attrs: r.you ? { id: 'rk-me-row' } : {} },
     h('td', { class: 'rk-rank', text: places ? String(r.rank) : '·' }),
-    h('td', { class: 'rk-who' }, r.address ? accountLink(r.address, name) : name, r.demo ? h('span', { class: 'badge badge-demo', text: 'Demo' }) : null),
+    h('td', { class: 'rk-who' }, r.address ? accountLink(r.address, name) : name, r.demo ? badge('Demo', { tone: 'warn' }) : null),
     h('td', { class: 'rk-score', text: pearl(r.total) }),
     h(
       'td',
@@ -222,7 +227,7 @@ function render(): HTMLElement[] {
       'section',
       { class: 'card rk-board', attrs: { 'aria-label': 'Leaderboard of the week', 'aria-busy': String(CHAIN && board.busy) } },
       tableNote(),
-      empty ? h('p', { class: 'empty', text: 'Nobody has landed a fish this week yet. The first catch of the week leads the board.' }) : null,
+      empty ? emptyNote('Nobody has landed a fish this week yet. The first catch of the week leads the board.') : null,
       rows.length === 0
         ? null
         : h(
@@ -246,15 +251,10 @@ function render(): HTMLElement[] {
             { class: 'room-more rk-more' },
             h('span', { class: 'muted small', attrs: { role: 'status' }, text: `Showing ${visible.length} of ${rows.length} ${rows.length === 1 ? 'angler' : 'anglers'}${CHAIN && !complete && board.count > rows.length ? ` read so far (${board.count} this week)` : ''}` }),
             rest > 0
-              ? h('button', {
-                  class: 'btn btn-sm',
-                  text: `Load more (${next})`,
-                  attrs: { type: 'button', id: 'rk-more', 'aria-label': `Show ${next} more anglers, ${rest} not shown yet` },
-                  onclick: () => {
+              ? button({ text: `Load more (${next})`, size: 'sm', id: 'rk-more', attrs: { 'aria-label': `Show ${next} more anglers, ${rest} not shown yet` }, onclick: () => {
                     shown = visible.length + RANKS_PAGE;
                     emit();
-                  },
-                })
+                  } })
               : null,
           ),
     ),

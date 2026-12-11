@@ -40,39 +40,6 @@
 .hunt-card p {
   margin: 0;
 }
-.hunt-pill {
-  display: inline-block;
-  padding: 5px 8px 4px;
-  font: 600 11px/1 var(--font-body);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  white-space: nowrap;
-  color: var(--text-2);
-  background: var(--panel-3);
-  box-shadow: inset 0 0 0 1px var(--line);
-}
-.hunt-pill.hunt-active {
-  color: var(--ink);
-  background: var(--ok);
-  box-shadow: none;
-}
-.hunt-pill.hunt-upcoming {
-  color: var(--accent-hi);
-  box-shadow: inset 0 0 0 1px var(--accent-line);
-}
-.hunt-pill.hunt-closing {
-  color: var(--warn);
-  box-shadow: inset 0 0 0 1px var(--warn);
-}
-.hunt-pill.hunt-winner {
-  color: var(--ink);
-  background: var(--r4);
-  box-shadow: none;
-}
-.hunt-pill.hunt-expired,
-.hunt-pill.hunt-cancelled {
-  color: var(--dim);
-}
 .hunt-hero {
   box-shadow: 0 0 0 2px var(--bg-deep), inset 0 0 0 2px var(--hunt-line);
 }
@@ -216,13 +183,8 @@
 .hunt-go {
   font-size: 15px;
   padding: 12px 20px 11px;
-  background: var(--r4);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--r4) 70%, #fff), 0 0 0 3px var(--bg-deep), inset 0 -2px 0 color-mix(in srgb, var(--r4) 65%, #000);
   white-space: normal;
   text-align: left;
-}
-.hunt-go:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--r4) 80%, #fff);
 }
 .hunt-left {
   font: 600 12px/1.3 var(--font-body);
@@ -258,12 +220,6 @@
 }
 .hunt-you {
   margin-left: 8px;
-  padding: 2px 5px 1px;
-  font: 600 10px/1 var(--font-body);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--ink);
-  background: var(--r4);
 }
 .hunt-rules ol {
   display: grid;
@@ -565,26 +521,6 @@
   justify-self: start;
   align-self: flex-start;
 }
-.hunt-pill.hunt-pending,
-.hunt-pill.hunt-week-finalizing {
-  color: var(--warn);
-  box-shadow: inset 0 0 0 1px var(--warn);
-}
-.hunt-pill.hunt-week-running {
-  color: var(--ink);
-  background: var(--ok);
-  box-shadow: none;
-}
-.hunt-pill.hunt-week-upcoming {
-  color: var(--accent-hi);
-  box-shadow: inset 0 0 0 1px var(--accent-line);
-}
-.hunt-pill.hunt-none,
-.hunt-pill.hunt-off,
-.hunt-pill.hunt-missing,
-.hunt-pill.hunt-week-over {
-  color: var(--dim);
-}
 .hunt-tiles {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -645,26 +581,6 @@
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--r4);
-}
-.hunt-diff {
-  padding: 3px 6px 2px;
-  font: 600 10px/1 var(--font-body);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--text-2);
-  box-shadow: inset 0 0 0 1px var(--line);
-}
-.hunt-diff-easy {
-  color: var(--ok);
-  box-shadow: inset 0 0 0 1px var(--ok);
-}
-.hunt-diff-medium {
-  color: var(--warn);
-  box-shadow: inset 0 0 0 1px var(--warn);
-}
-.hunt-diff-hard {
-  color: var(--danger-hi);
-  box-shadow: inset 0 0 0 1px var(--danger);
 }
 .hunt-tile-art {
   width: 100%;
@@ -732,10 +648,6 @@
 }
 .hunt-arc-head:hover {
   background: var(--panel-3);
-}
-.hunt-arc-head:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
 }
 .hunt-arc-title {
   display: grid;
@@ -874,24 +786,6 @@
   box-shadow: inset 0 1px 0 var(--r4);
   color: var(--r4);
 }
-.hunt-switch.on {
-  color: var(--ink);
-  background: var(--r4);
-  box-shadow: 0 0 0 2px var(--bg-deep), inset 0 -2px 0 color-mix(in srgb, var(--r4) 65%, #000);
-  font-weight: 600;
-}
-.hunt-switch.on:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--r4) 80%, #fff);
-  color: var(--ink);
-}
-/* a seasonal cast is not an ordinary one, and the button says so before it is pressed */
-.btn-cast.btn-hunt:not(:disabled) {
-  background: var(--r4);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--r4) 70%, #fff), 0 0 0 4px var(--bg-deep), inset 0 -4px 0 color-mix(in srgb, var(--r4) 65%, #000), inset 0 2px 0 color-mix(in srgb, var(--r4) 55%, #fff);
-}
-.btn-cast.btn-hunt:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--r4) 82%, #fff);
-}
 
 @media (max-width: 720px) {
   .hunt-card {
@@ -995,36 +889,7 @@
 }
 
 /* ------------------------------------------------------------ the hunt in full: where it stands, your setup, one action */
-.hunt-pill.hunt-stage-active {
-  color: var(--ink);
-  background: var(--ok);
-  box-shadow: none;
-}
-.hunt-pill.hunt-stage-upcoming {
-  color: var(--accent-hi);
-  box-shadow: inset 0 0 0 1px var(--accent-line);
-}
-.hunt-pill.hunt-stage-unfunded,
-.hunt-pill.hunt-stage-closing,
-.hunt-pill.hunt-stage-awaiting {
-  color: var(--warn);
-  box-shadow: inset 0 0 0 1px var(--warn);
-}
-.hunt-pill.hunt-stage-confirming,
-.hunt-pill.hunt-stage-claimable {
-  color: var(--ink);
-  background: var(--r4);
-  box-shadow: none;
-}
-.hunt-pill.hunt-stage-won,
-.hunt-pill.hunt-stage-claimed {
-  color: var(--r4);
-  box-shadow: inset 0 0 0 1px var(--hunt-line);
-}
-.hunt-pill.hunt-stage-expired,
-.hunt-pill.hunt-stage-off {
-  color: var(--dim);
-}
+
 .hunt-stage {
   padding: 9px 12px 8px;
   font-size: 13px;
@@ -1133,29 +998,10 @@ p.hunt-entry {
   content: none;
 }
 .hunt-fold-btn {
-  display: flex;
-  align-items: center;
   gap: 10px;
   flex-wrap: wrap;
-  width: 100%;
   min-height: 48px;
   padding: 12px 18px;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.hunt-fold-btn:hover {
-  color: var(--accent-hi);
-}
-.hunt-fold-btn .dd-caret {
-  margin: 0 4px 0 5px;
-  transform: rotate(-90deg);
-}
-.hunt-fold.open .hunt-fold-btn .dd-caret {
-  transform: translateY(2px);
 }
 .hunt-fold-hint {
   font: 400 12px/1.2 var(--font-body);

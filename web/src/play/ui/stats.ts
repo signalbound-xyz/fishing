@@ -14,6 +14,8 @@ import { toast } from '../../ui/toast';
 import { CHAIN } from '../ops';
 import { TELEMETRY_ON, clearTelemetry, telemetryExport, telemetrySummary } from '../telemetry';
 import { pearl } from './fmt';
+import { button, textLink } from '../../ui/button';
+import { segmented } from '../../ui/tabs';
 
 type Scope = 'all' | GameMode;
 const SCOPES: [Scope, string][] = [
@@ -76,8 +78,8 @@ function view(s: Summary, rerender: () => void): HTMLElement[] {
     h(
       'section',
       { class: 'card ps-card' },
-      h('div', { class: 'picker-head' }, h('h2', { text: 'Debug telemetry' }), h('a', { class: 'link', text: '← Back to the water', attrs: { href: '#/' } })),
-      h('p', { class: 'muted small' }, 'A debugging log, not your fishing record: your lifetime numbers are on ', h('a', { class: 'link', text: 'My Stats', attrs: { href: '#/profile' } }), '.'),
+      h('div', { class: 'picker-head' }, h('h2', { text: 'Debug telemetry' }), textLink({ href: '#/', text: '← Back to the water' })),
+      h('p', { class: 'muted small' }, 'A debugging log, not your fishing record: your lifetime numbers are on ', textLink({ href: '#/profile', text: 'My Stats' }), '.'),
       h('p', {
         class: 'muted small',
         text: TELEMETRY_ON
@@ -87,21 +89,16 @@ function view(s: Summary, rerender: () => void): HTMLElement[] {
       h(
         'div',
         { class: 'ps-actions' },
-        h('div', { class: 'ps-scope' }, SCOPES.map(([k, label]) => h('button', { class: `btn btn-sm${scope === k ? ' btn-primary' : ''}`, text: label, onclick: () => ((scope = k), rerender()) }))),
-        h('button', { class: 'btn btn-sm', text: 'Refresh', onclick: () => (stamp++, rerender()) }),
-        h('button', { class: 'btn btn-sm', text: 'Export JSON', disabled: s.events === 0, onclick: () => save(telemetryExport()) }),
-        h('button', {
-          class: 'btn btn-sm btn-danger',
-          text: 'Clear',
-          disabled: s.events === 0,
-          onclick: () => {
+        segmented({ label: 'What to count', options: SCOPES.map(([k, label]) => ({ value: k, label })), value: scope, onpick: (k) => ((scope = k), rerender()), class: 'ps-scope' }).el,
+        button({ text: 'Refresh', size: 'sm', onclick: () => (stamp++, rerender()) }),
+        button({ text: 'Export JSON', size: 'sm', disabled: s.events === 0, onclick: () => save(telemetryExport()) }),
+        button({ text: 'Clear', variant: 'danger', size: 'sm', disabled: s.events === 0, onclick: () => {
             if (!confirm('Delete the telemetry recorded in this browser? The game and your statistics are not affected.')) return;
             clearTelemetry();
             stamp++;
             rerender();
             toast('Telemetry cleared', 'ok');
-          },
-        }),
+          } }),
       ),
       h('p', { class: 'muted small', text: `${s.events.toLocaleString('en-US')} events · ${when(s.from)} – ${when(s.to)}${s.dropped ? ` · ${s.dropped.toLocaleString('en-US')} older events were dropped to keep the log small` : ''} · this page is ${CHAIN ? 'on the contracts' : 'the local game'}` }),
     ),

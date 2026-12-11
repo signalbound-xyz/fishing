@@ -23,7 +23,7 @@
   --danger-hi: #e58a7e;
   --ok: #86b872;
   --en: #e0bd5e;
-  --blend: var(--blend);
+  --blend: #9ef0b5;
   /* rarity */
   --r0: #93a0b0;
   --r1: #86b872;
@@ -32,7 +32,8 @@
   --r4: #dbb565;
   --r5: #e98397;
   --scrim: #04070d;
-  --shadow: var(--shadow);
+  /* the hard drop shadow of whatever floats over the page: a menu, a dialog, a toast */
+  --shadow: rgba(0, 0, 0, 0.5);
   /* derived tints */
   --accent-wash: color-mix(in srgb, var(--accent) 10%, var(--panel));
   --accent-line: color-mix(in srgb, var(--accent) 45%, var(--panel));

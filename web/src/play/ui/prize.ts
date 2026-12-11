@@ -5,6 +5,7 @@
  * sharp and readable by a screen reader. A click or a key skips to the end; reduced motion starts at the end.
  */
 import { h } from '../../ui/dom';
+import { button } from '../../ui/button';
 
 // ------------------------------------------------------------------ timeline, seconds
 
@@ -127,10 +128,10 @@ export function showPrizeReveal(host: HTMLElement, amount: number, opts: PrizeOp
   const amountEl = h('div', { class: 'prize-amount' }, sum, h('span', { class: 'prize-unit', text: 'BLEND' }));
   const name = h('div', { class: 'prize-name', text: 'A sealed bottle' });
   const note = h('div', { class: 'prize-note', text: opts.note });
-  const button = h('button', { class: 'btn btn-primary prize-btn', text: 'Nice!' });
+  const okBtn = button({ text: 'Nice!', variant: 'primary', class: 'prize-btn' });
   const live = h('div', { class: 'sr-only', attrs: { role: 'status' } });
   const head = h('div', { class: 'prize-head' }, teaser, title);
-  const stage = h('div', { class: 'prize-stage', attrs: { role: 'dialog', 'aria-label': 'A sealed bottle' } }, canvas, h('div', { class: 'prize-hud' }, head, slot, amountEl, name, note, button), live);
+  const stage = h('div', { class: 'prize-stage', attrs: { role: 'dialog', 'aria-label': 'A sealed bottle' } }, canvas, h('div', { class: 'prize-hud' }, head, slot, amountEl, name, note, okBtn), live);
   host.replaceChildren(stage);
   host.classList.remove('hidden');
 
@@ -234,7 +235,7 @@ export function showPrizeReveal(host: HTMLElement, amount: number, opts: PrizeOp
     sum.textContent = `+${amount.toLocaleString('en-US')}`;
     shown = amount;
     live.textContent = `Jackpot! A sealed bottle: ${amount.toLocaleString('en-US')} BLEND. ${opts.note}`;
-    button.focus({ preventScroll: true });
+    okBtn.focus({ preventScroll: true });
   };
 
   /** Jumps to the end of the timeline: everything out of the bottle, the button on screen. */
@@ -463,9 +464,9 @@ export function showPrizeReveal(host: HTMLElement, amount: number, opts: PrizeOp
     opts.onClose();
   };
   stage.addEventListener('pointerdown', (e) => {
-    if (!settled && e.target !== button) skip();
+    if (!settled && e.target !== okBtn) skip();
   });
-  button.addEventListener('click', close);
+  okBtn.addEventListener('click', close);
   window.addEventListener('keydown', onKey, true);
 
   const watcher = new ResizeObserver(fit);

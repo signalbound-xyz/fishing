@@ -16,6 +16,7 @@ import { CHAIN, ops } from '../ops';
 import { getSave } from '../state';
 import { pearl } from './fmt';
 import { levelShow } from './levelup';
+import { button } from '../../ui/button';
 
 let regenEl: HTMLElement | null = null;
 /** The refill is on its way (a transaction on the contracts): the button waits, a second click would fail. */
@@ -115,7 +116,7 @@ export function loadingHud(): HTMLElement {
       h('div', { class: 'hud-en-top' }, h('span', { class: 'v skel', text: `00/${TUNING.maxEnergy}` }), h('span', { class: 'regen skel', text: sh.refill ? '+1 in 00:00' : 'full' })),
       segBar(0, 1, 10, 'en skel'),
     ),
-    sh.refill ? h('button', { class: 'btn btn-sm hud-refill skel', text: 'Refill · 100', disabled: true }) : null,
+    sh.refill ? button({ text: 'Refill · 100', size: 'sm', disabled: true, class: 'hud-refill skel' }) : null,
   );
 }
 
@@ -162,19 +163,11 @@ export function playerHud(now: number): HTMLElement {
       segBar(energy, TUNING.maxEnergy, 10, 'en'),
     ),
     energy < TUNING.maxEnergy
-      ? h(
-          'button',
-          {
-            class: `btn btn-sm hud-refill${refilling ? ' busy' : ''}`,
-            title: refilling
+      ? button({ size: 'sm', busy: refilling, disabled: refilling || poor, title: refilling
               ? 'Waiting for the transaction'
               : poor
                 ? `Not enough PEARL: a refill costs ${pearl(price)} now.`
-                : 'Fills energy to the maximum. Each further refill on the same day costs twice as much.',
-            disabled: refilling || poor,
-            attrs: { type: 'button', id: 'hud-refill', 'aria-label': refilling ? 'Refilling energy' : `Refill energy for ${pearl(price)} PEARL` },
-            onclick: () => void askRefill(),
-          },
+                : 'Fills energy to the maximum. Each further refill on the same day costs twice as much.', class: 'hud-refill', id: 'hud-refill', attrs: { 'aria-label': refilling ? 'Refilling energy' : `Refill energy for ${pearl(price)} PEARL` }, onclick: () => void askRefill() },
           refilling ? 'Refilling…' : [h('span', { class: 'hud-long', text: 'Refill · ' }), h('span', { class: 'hud-short', text: '+ ' }), pearl(price)],
         )
       : null,

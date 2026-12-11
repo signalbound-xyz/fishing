@@ -32,7 +32,7 @@ describe('tournaments, retired', () => {
   });
 
   it('the Season Hunt page links to it', () => {
-    expect(hunt).toMatch(/Legacy tournaments →', attrs: \{ href: '#\/cup' \}/);
+    expect(hunt).toContain("textLink({ href: '#/cup', text: 'Legacy tournaments →' })");
   });
 
   it('a prize won in a tournament can still be claimed, and an unwon one taken back', () => {
@@ -68,7 +68,7 @@ describe('an angler’s public Trophy Room', () => {
   it('has no control that changes a room', () => {
     for (const forbidden of ['toggleFavorite', 'setPublished', 'setDesign', 'roomSync', 'onRemove', 'copyRoomLink', 'ops.']) expect(angler).not.toContain(forbidden);
     // the same wall the owner sees, asked for without the remove button
-    expect(angler).toMatch(/gallery\(\{ all, design: room\.design, ui, rerender: redraw, label: 'Trophies', empty: [^}]+\}\), cls: 'ang-room' \}\)/);
+    expect(angler).toMatch(/gallery\(\{ all, design: room\.design, ui, rerender: redraw, label: 'Trophies', empty: [^}]+, cls: 'ang-room' \}\)/);
     expect(room).toContain("page.items.map((t) => frame(t, onRemove ? () => onRemove(t) : undefined, true))");
   });
 
@@ -80,7 +80,7 @@ describe('an angler’s public Trophy Room', () => {
   it('leads its owner to the room’s own page to change it', () => {
     expect(angler).toContain("const MY_ROOM = '#/room';");
     expect(angler).toContain("text: 'Manage my room'");
-    expect(angler).toContain("text: 'Open My Trophy Room', attrs: { href: MY_ROOM }");
+    expect(angler).toContain("linkButton({ href: MY_ROOM, text: 'Open My Trophy Room'");
     expect(angler).not.toContain('fishing:open-tab');
   });
 
@@ -89,7 +89,7 @@ describe('an angler’s public Trophy Room', () => {
     expect(angler).toContain('room.accept(ticket);');
     // another angler's room starts its own count of reads
     expect(angler).toContain('reads = latest();');
-    expect(angler).toContain("text: 'Not up to date'");
+    expect(angler).toContain("badge('Not up to date'");
   });
 
   it('other parts of the page can still ask for a tab', () => {
@@ -296,17 +296,17 @@ describe('the wiring of the navigation', () => {
   });
 
   it('the keepnet, the catch card and My Stats lead straight to the room', () => {
-    expect(keepnet).toContain("attrs: { href: '#/room' }");
+    expect(keepnet).toContain("textLink({ href: '#/room', text: savedCount ?");
     expect(keepnet).toMatch(/My Trophy Room · \$\{savedCount\} \$\{savedCount === 1 \? 'trophy' : 'trophies'\} →/);
     expect(keepnet).not.toContain('showRoom');
-    expect(pond).toContain("h('a', { class: 'link', text: 'Open my Trophy Room →', attrs: { href: '#/room' } })");
-    expect(profile).toContain("text: 'My Trophy Room →', attrs: { href: '#/room', id: 'pf-link-room' }");
+    expect(pond).toContain("textLink({ href: '#/room', text: 'Open my Trophy Room →' })");
+    expect(profile).toContain("textLink({ href: '#/room', text: 'My Trophy Room →', inline: true, id: 'pf-link-room' })");
     expect(room).toContain("location.hash = '#/room';");
   });
 
   it('My Room has two pages under one header', () => {
-    expect(myRoom).toContain("tab('room', 'Trophy Room', '#/room'");
-    expect(myRoom).toContain("tab('stats', 'My Stats', '#/profile')");
+    expect(myRoom).toContain("{ id: 'room', label: 'Trophy Room', href: '#/room'");
+    expect(myRoom).toContain("{ id: 'stats', label: 'My Stats', href: '#/profile' }");
     expect(myRoom).toContain("...personalHead('room', () => redraw())");
     expect(profile).toContain("const head = personalHead('stats', () => redraw());");
   });

@@ -21,6 +21,9 @@ import { accountName, nameSig } from './accountLink';
 import { toast } from '../../ui/toast';
 import { readPublicRoom, roomLink, type PublicAnswer } from '../room';
 import { gallery, galleryState, type Trophy } from './trophyRoom';
+import { button, linkButton } from '../../ui/button';
+import { badge } from '../../ui/badge';
+import { emptyNote } from '../../ui/panel';
 
 const PREFIX = '#/angler/';
 /** Is the address bar on an angler's room? */
@@ -125,7 +128,7 @@ function nav(): HTMLElement | null {
     { class: 'ang-nav', attrs: { 'aria-label': 'Onchain Fishing' } },
     h('a', { class: 'brand ang-brand', title: 'About the game', attrs: { href: '#', 'aria-label': 'Onchain Fishing' } }, h('span', { class: 'logo' }, icon('bobber')), h('span', { class: 'wordmark' }, h('span', { class: 'wm-top', text: 'Onchain' }), h('span', { class: 'wm-main', text: 'Fishing' }))),
     h('div', { class: 'spacer' }),
-    h('a', { class: 'btn btn-sm btn-primary', text: 'Play the game', attrs: { href: '#' } }),
+    linkButton({ href: '#', text: 'Play the game', size: 'sm', variant: 'primary' }),
   );
 }
 
@@ -151,10 +154,10 @@ function header(address: string, room: PublicRoom, list: Trophy[]): HTMLElement 
       h(
         'div',
         { class: 'ang-actions' },
-        h('button', { class: 'btn btn-sm btn-primary', text: copied === 'Link' ? 'Copied' : 'Copy room link', attrs: { type: 'button' }, onclick: () => copy(link, 'Link') }),
-        h('button', { class: 'btn btn-sm', text: copied === 'Address' ? 'Copied' : 'Copy address', title: address, attrs: { type: 'button' }, onclick: () => copy(address, 'Address') }),
-        EXPLORER_URL ? h('a', { class: 'btn btn-sm btn-ghost', text: 'Explorer ↗', title: 'This account in the block explorer', attrs: { href: `${EXPLORER_URL}/address/${address}`, target: '_blank', rel: 'noopener noreferrer' } }) : null,
-        mine ? h('a', { class: 'btn btn-sm btn-ghost', text: 'Manage my room', title: 'Remove fish, change the design, unpublish', attrs: { href: MY_ROOM } }) : null,
+        button({ text: copied === 'Link' ? 'Copied' : 'Copy room link', variant: 'primary', size: 'sm', onclick: () => copy(link, 'Link') }),
+        button({ text: copied === 'Address' ? 'Copied' : 'Copy address', size: 'sm', title: address, onclick: () => copy(address, 'Address') }),
+        EXPLORER_URL ? linkButton({ href: `${EXPLORER_URL}/address/${address}`, text: 'Explorer ↗', title: 'This account in the block explorer', size: 'sm', variant: 'ghost', external: true }) : null,
+        mine ? linkButton({ href: MY_ROOM, text: 'Manage my room', title: 'Remove fish, change the design, unpublish', size: 'sm', variant: 'ghost' }) : null,
       ),
     ),
     h(
@@ -175,16 +178,16 @@ function staleNote(address: string): HTMLElement | null {
   return h(
     'div',
     { class: 'room-acct warn', attrs: { role: 'status' } },
-    h('span', { class: 'room-state', text: 'Not up to date' }),
+    badge('Not up to date', { tone: 'danger', class: 'room-state' }),
     h('span', { class: 'muted small', text: `The chain could not be read just now. This is the room as it was at ${at}: fish may have been added, removed, or the room taken down since.` }),
-    h('button', { class: 'btn btn-sm', text: 'Try again', attrs: { type: 'button' }, onclick: () => read(address, true) }),
+    button({ text: 'Try again', size: 'sm', onclick: () => read(address, true) }),
   );
 }
 
 /** The wall of somebody's room: the same gallery its owner sees, with nothing on it that changes the room. */
 function wall(room: PublicRoom, all: Trophy[], mine: boolean): HTMLElement {
   const text = mine ? 'Your public room is empty. Tap ☆ Save on a fish in your Keepnet and it hangs here.' : 'No trophies hang here right now. Fish that are sold or transferred leave the room.';
-  return gallery({ all, design: room.design, ui, rerender: redraw, label: 'Trophies', empty: h('p', { class: 'empty room-empty', text }), cls: 'ang-room' });
+  return gallery({ all, design: room.design, ui, rerender: redraw, label: 'Trophies', empty: emptyNote(text, 'room-empty'), cls: 'ang-room' });
 }
 
 function body(): (HTMLElement | null)[] {
@@ -193,7 +196,7 @@ function body(): (HTMLElement | null)[] {
   const answer = loaded.for === address ? loaded.answer : null;
   if (!answer) return [nav(), h('section', { class: 'card ang-notice', attrs: { 'aria-busy': 'true' } }, h('h1', { text: accountName(address) }), h('p', { class: 'muted', text: 'Opening the Trophy Room…' }))];
   const mine = state.wallet?.address.toLowerCase() === address;
-  const manage = h('a', { class: 'btn btn-primary', text: 'Open My Trophy Room', attrs: { href: MY_ROOM } });
+  const manage = linkButton({ href: MY_ROOM, text: 'Open My Trophy Room', variant: 'primary' });
   switch (answer.state) {
     case 'unpublished':
       return [
@@ -205,7 +208,7 @@ function body(): (HTMLElement | null)[] {
     case 'unavailable':
       return [nav(), notice('Trophy Rooms are not on this network yet', 'Public rooms live in a contract that is not deployed here. Trophies saved in the game stay with their owners.')];
     case 'error':
-      return [nav(), notice('The Trophy Room could not be opened', answer.message, h('button', { class: 'btn btn-primary', text: 'Try again', attrs: { type: 'button' }, onclick: () => (ask(address, true), redraw()) }))];
+      return [nav(), notice('The Trophy Room could not be opened', answer.message, button({ text: 'Try again', variant: 'primary', onclick: () => (ask(address, true), redraw()) }))];
     case 'room': {
       const list = trophies(answer.room);
       return [nav(), header(address, answer.room, list), staleNote(address), wall(answer.room, list, mine)];

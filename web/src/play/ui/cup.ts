@@ -23,6 +23,8 @@ import { CUP_DEPLOYED, PRIZE_SHARES, castTargetOf, cupOps, cupResultOf, cupStage
 import { fishArt } from '../fishSprite';
 import { CHAIN, refresh } from '../ops';
 import { pearl, qualityTag, rarityTag } from './fmt';
+import { button, textLink } from '../../ui/button';
+import { emptyNote } from '../../ui/panel';
 
 type Phase = 'idle' | 'casting' | 'waiting' | 'bite' | 'fighting' | 'sending' | 'unsent' | 'result';
 
@@ -77,8 +79,8 @@ export function initCup(root: HTMLElement): () => void {
   const canvas = h('canvas', { class: 'water', attrs: { 'aria-label': 'Water' } });
   statusEl = h('div', { class: 'scene-status' });
   overlayEl = h('div', { class: 'scene-overlay hidden' });
-  hookBtn = h('button', { class: 'btn btn-reel hidden', text: 'Hook!', onclick: () => startFight() });
-  sendBtn = h('button', { class: 'btn btn-reel hidden', text: 'Send it', title: 'Send the recording of your fight again', onclick: () => void sendRecording() });
+  hookBtn = button({ text: 'Hook!', class: 'btn-reel hidden', onclick: () => startFight() });
+  sendBtn = button({ text: 'Send it', title: 'Send the recording of your fight again', class: 'btn-reel hidden', onclick: () => void sendRecording() });
   reelEl = h('div', { class: 'reel hidden' });
   sceneHost.append(canvas, statusEl, hookBtn, sendBtn, reelEl, overlayEl);
   scene = new WaterScene(canvas);
@@ -275,7 +277,7 @@ function startFight(): void {
   );
   fishEl = h('div', { class: 'haul-fish' }, icon('hook'), icon('fish'));
   tautEl = h('div', { class: 'haul-taut' });
-  holdBtn = h('button', { class: 'btn btn-primary reel-hold', text: 'Hold to reel' });
+  holdBtn = button({ text: 'Hold to reel', variant: 'primary', class: 'reel-hold' });
   holdBtn.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     holding = true;
@@ -446,7 +448,7 @@ function showResult(c: Cup, r: Extract<CupResult, { kind: 'scored' }>): void {
       h('div', { class: 'reveal-stats' }, h('span', { text: fmtWeight(r.weight) }), h('span', { class: 'pearl', text: `${r.points} of ${r.base} pts` })),
       h('div', { class: 'muted small', text: `Your fight: ${(r.ticks / 20).toFixed(1)} s · ${share}% in the green` }),
       h('div', { class: 'muted small', text: r.landed ? (counts ? `Counts in your best ${c.counted} · tournament score ${r.total}` : `Below your best ${c.counted} · tournament score ${r.total}`) : 'The contract replayed the fight and the fish was lost.' }),
-      h('div', { class: 'reveal-actions' }, h('button', { class: 'btn btn-primary', text: 'Next cast', onclick: hideOverlay })),
+      h('div', { class: 'reveal-actions' }, button({ text: 'Next cast', variant: 'primary', onclick: hideOverlay })),
     ),
   );
   overlayEl.classList.remove('hidden');
@@ -515,7 +517,7 @@ function controlsView(): HTMLElement[] {
   countdownEls = countdownEls.filter((x) => x.el.isConnected && !x.el.closest('.controls'));
   if (!cups.loaded) return [h('p', { class: 'muted', text: 'Reading the tournaments…' })];
   const c = current();
-  if (!c) return [h('p', { class: 'empty', text: 'No tournament has been announced yet.' })];
+  if (!c) return [emptyNote('No tournament has been announced yet.')];
   const now = Date.now();
   const stage = cupStage(c, now);
   const e = c.entry;
@@ -525,52 +527,52 @@ function controlsView(): HTMLElement[] {
   const myPlace = place(c);
   const out: HTMLElement[] = [];
 
-  let button: HTMLElement;
+  let castBtn: HTMLElement;
   let info: string;
   let warn = false;
   if (playerWaits()) {
     // who is fishing is not known yet: neither the way in nor a Cast
-    button = blankBtn('Connect to cast', 'btn btn-cast');
+    castBtn = blankBtn('Connect to cast', { variant: 'primary', size: 'lg' });
     info = '';
   } else if (!connected) {
     // nobody is signed in: the big button is the way in, not a dead Cast
-    button = h('button', { class: 'btn btn-cast btn-wallet', attrs: { type: 'button' }, onclick: openFluentConnect }, icon('bobber'), 'Connect to cast');
+    castBtn = button({ variant: 'primary', size: 'lg', class: 'btn-wallet', onclick: openFluentConnect }, icon('bobber'), 'Connect to cast');
     info = '';
   } else if (stage === 'over' || stage === 'closing') {
     const share = myPlace >= 0 && myPlace < 3 ? c.prize * PRIZE_SHARES[myPlace] : 0;
     if (stage === 'over' && share > 0 && !e.claimed) {
-      button = h('button', { class: 'btn btn-cast', disabled: busy, onclick: () => void cupOps.claim(c.id).then((r) => r && (toast(`${blend(share)} BLEND is yours`, 'ok'), void refresh(), reload())) }, 'Claim');
+      castBtn = button({ variant: 'primary', size: 'lg', disabled: busy, onclick: () => void cupOps.claim(c.id).then((r) => r && (toast(`${blend(share)} BLEND is yours`, 'ok'), void refresh(), reload())) }, 'Claim');
       info = `Place ${myPlace + 1}: ${blend(share)} BLEND is waiting for you`;
     } else {
-      button = h('button', { class: 'btn btn-cast', disabled: true }, stage === 'closing' ? 'Closed' : 'Over');
+      castBtn = button({ variant: 'primary', size: 'lg', disabled: true }, stage === 'closing' ? 'Closed' : 'Over');
       info = e.claimed ? 'Your prize is claimed. Well fished!' : stage === 'closing' ? 'Fish already hooked can still be landed. Prizes open when the timer runs out.' : e.entered ? (myPlace >= 0 ? `You finished in place ${myPlace + 1}` : 'You did not score in this one') : 'This tournament is over';
     }
   } else if (!e.entered) {
     const rodName = RODS[c.rod]?.name ?? 'rod';
     const short = c.fee > 0 && cups.blend.balance < c.fee;
-    button = h('button', { class: 'btn btn-cast', disabled: busy || entering || !c.ownsRod || short, onclick: () => void doEnter(c) }, entering ? 'Entering…' : c.fee > 0 ? `Enter · ${blend(c.fee)} BLEND` : 'Enter');
+    castBtn = button({ variant: 'primary', size: 'lg', disabled: busy || entering || !c.ownsRod || short, onclick: () => void doEnter(c) }, entering ? 'Entering…' : c.fee > 0 ? `Enter · ${blend(c.fee)} BLEND` : 'Enter');
     if (!c.ownsRod) info = `This tournament is for anglers who own the ${rodName}. Buy it in the tackle shop to enter`;
     else if (short) info = `Entry is ${blend(c.fee)} BLEND and your wallet holds ${blend(cups.blend.balance)}. The first BLEND comes from a free tournament${bottleOn() ? ' or from a bottle in the water' : ''}`;
     else if (c.fee > 0) info = `Entry is ${blend(c.fee)} BLEND, paid once and not returned. First place takes at least ${blend(poolWith(c, 1) * PRIZE_SHARES[0])} BLEND. Everyone fishes with the ${rodName}`;
     else info = `Free to enter. Everyone fishes with the ${rodName}`;
     warn = !c.ownsRod || short;
   } else if (stage === 'soon') {
-    button = h('button', { class: 'btn btn-cast', disabled: true }, 'Cast');
+    castBtn = button({ variant: 'primary', size: 'lg', disabled: true }, 'Cast');
     info = 'You are in. Casting opens when the tournament starts';
   } else if (busy) {
-    button = h('button', { class: 'btn btn-cast', disabled: true }, 'In the water…');
+    castBtn = button({ variant: 'primary', size: 'lg', disabled: true }, 'In the water…');
     info = 'Press Hook! when the float dips, then hold to reel (Space works too). One try per fish';
   } else if (e.targetBlock !== 0n && phase === 'idle') {
-    button = h('button', { class: 'btn btn-cast', onclick: () => void resume(c) }, 'Back to your fish');
+    castBtn = button({ variant: 'primary', size: 'lg', onclick: () => void resume(c) }, 'Back to your fish');
     info = 'A fish from your last cast may still be on the line';
   } else if (left <= 0) {
-    button = h('button', { class: 'btn btn-cast', disabled: true }, 'No casts left');
+    castBtn = button({ variant: 'primary', size: 'lg', disabled: true }, 'No casts left');
     info = `All ${c.castLimit} casts used. Your score stands at ${e.total}`;
   } else {
-    button = h('button', { class: 'btn btn-cast', onclick: () => void doCast(c) }, 'Cast');
+    castBtn = button({ variant: 'primary', size: 'lg', onclick: () => void doCast(c) }, 'Cast');
     info = `${left} of ${c.castLimit} casts left · no energy needed`;
   }
-  out.push(h('div', { class: 'cast-row' }, button, info ? h('div', { class: 'cast-info' }, h('div', { class: warn ? 'warn' : 'muted', text: info })) : null));
+  out.push(h('div', { class: 'cast-row' }, castBtn, info ? h('div', { class: 'cast-info' }, h('div', { class: warn ? 'warn' : 'muted', text: info })) : null));
 
   const tile = (k: string, v: string, d: string): HTMLElement => h('div', { class: 'tk-big' }, h('span', { class: 'k', text: k }), h('span', { class: 'v', text: v }), h('span', { class: 'd', text: d }));
   out.push(
@@ -621,10 +623,10 @@ function sideView(): HTMLElement[] {
         'p',
         { class: 'muted small cup-legacy' },
         'Tournaments are retired: no new ones are announced, and the game’s competition is the ',
-        h('a', { class: 'link', text: 'Season Hunt', attrs: { href: '#/hunt' } }),
+        textLink({ href: '#/hunt', text: 'Season Hunt' }),
         '. Everything here is kept as it was: the standings stay, a tournament that is still open can be finished, and a prize you won can be claimed.',
       ),
-      cups.list.length === 0 ? h('p', { class: 'empty', text: 'No tournament was ever announced here.' }) : null,
+      cups.list.length === 0 ? emptyNote('No tournament was ever announced here.') : null,
       h(
         'div',
         { class: 'cup-list' },
@@ -658,7 +660,7 @@ function sideView(): HTMLElement[] {
         'section',
         { class: 'shop-sec' },
         h('div', { class: 'dex-head' }, h('h3', { text: stage === 'over' ? 'Final standings' : 'Standings' }), h('div', { class: 'spacer' }), h('span', { class: 'muted small', text: `${c.players} entered` })),
-        table.length === 0 ? h('p', { class: 'empty', text: stage === 'soon' ? 'Not started yet.' : 'Nobody has scored yet.' }) : null,
+        table.length === 0 ? emptyNote(stage === 'soon' ? 'Not started yet.' : 'Nobody has scored yet.') : null,
         table.length
           ? h(
               'table',
@@ -681,7 +683,7 @@ function sideView(): HTMLElement[] {
             )
           : null,
         h('p', { class: 'muted small', text: 'The ten best anglers, straight from the tournament contract. Prizes are paid in BLEND and claimed by the winners themselves once the tournament is over.' }),
-        unwon ? h('button', { class: 'btn btn-sm', text: table.length < 3 ? 'Take back unwon prizes' : 'Collect the organiser’s share', onclick: () => void cupOps.reclaim(c.id).then((r) => r && reload()) }) : null,
+        unwon ? button({ text: table.length < 3 ? 'Take back unwon prizes' : 'Collect the organiser’s share', size: 'sm', onclick: () => void cupOps.reclaim(c.id).then((r) => r && reload()) }) : null,
       ),
     );
   }

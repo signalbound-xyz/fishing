@@ -1,10 +1,13 @@
-import { RARITY_CLASS, RARITY_NAMES } from '../../i18n';
+import { RARITY_NAMES } from '../../i18n';
+import { DIFFICULTY_LABEL, type Difficulty } from '../../game/week';
+import { badge, rarityTone, type BadgeTone } from '../../ui/badge';
 import { h } from '../../ui/dom';
 import type { Quality } from '../../game/types';
 
 export const pearl = (n: number): string => Math.round(n).toLocaleString('en-US');
 
-export const rarityTag = (r: number): HTMLElement => h('span', { class: `rarity ${RARITY_CLASS[r]}`, text: RARITY_NAMES[r] ?? '' });
+/** The rarity of a fish, as a badge in the rarity's colour. */
+export const rarityTag = (r: number): HTMLElement => badge(RARITY_NAMES[r] ?? '', { tone: rarityTone(r), class: 'rarity' });
 
 const QUALITY_TITLE: Record<Quality, string> = {
   S: 'Perfect fight: ×1.3 price and score',
@@ -32,3 +35,7 @@ export function duration(ms: number): string {
   if (hh > 0) return `${hh}h ${m}m`;
   return `${m}m ${s % 60}s`;
 }
+
+const DIFFICULTY_TONE: Record<Difficulty, BadgeTone> = { easy: 'ok', medium: 'warn', hard: 'danger' };
+/** How hard a challenge or a hunt is: the same three words in the same three colours wherever it is said. */
+export const difficultyTag = (level: Difficulty, small = false): HTMLElement => badge(DIFFICULTY_LABEL[level], { tone: DIFFICULTY_TONE[level], solid: true, small, class: 'difficulty' });

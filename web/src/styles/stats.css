@@ -132,20 +132,11 @@
 .pf-water-head {
   display: grid;
   grid-template-columns: minmax(120px, 190px) minmax(80px, 1fr) 84px minmax(150px, 190px) 14px;
-  align-items: center;
   gap: 6px 14px;
-  width: 100%;
   padding: 11px 12px;
-  border: 0;
-  background: none;
   color: var(--text);
   font: 500 13px/1.3 var(--font-body);
   font-variant-numeric: tabular-nums;
-  text-align: left;
-  cursor: pointer;
-}
-.pf-water-head:hover {
-  background: var(--panel);
 }
 .pf-water-name {
   display: flex;
@@ -164,11 +155,6 @@
 }
 .pf-water-r {
   white-space: nowrap;
-}
-.pf-caret {
-  font: 700 14px/1 var(--font-px);
-  color: var(--accent);
-  text-align: center;
 }
 .segbar.pf-bar .seg {
   height: 8px;
@@ -226,43 +212,17 @@
   font-size: 18px;
   color: var(--text);
 }
-.pf-toggle {
-  align-self: flex-start;
-}
 .pf-by-species {
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
 .pf-search {
-  width: 100%;
   max-width: 320px;
-  padding: 8px 10px;
-  border: 0;
-  border-radius: 0;
-  background: var(--bg-deep);
-  box-shadow: inset 0 0 0 2px var(--line);
-  color: var(--text);
-  font: 500 13px/1.3 var(--font-body);
-}
-.pf-search::placeholder {
-  color: var(--dim);
 }
 
 /* progress */
-.pf-link {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--accent);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-.pf-link:hover {
-  color: var(--accent-hi);
-  text-decoration: underline;
-}
+
 .pf-mastery {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -308,6 +268,10 @@
   .pf-water-name {
     grid-area: name;
   }
+  .pf-water-head .fold-caret {
+    grid-area: caret;
+    justify-self: center;
+  }
   .pf-water-head .pf-bar {
     grid-area: bar;
   }
@@ -316,9 +280,6 @@
   }
   .pf-water-r {
     grid-area: r;
-  }
-  .pf-caret {
-    grid-area: caret;
   }
   .pf-rarities {
     grid-template-columns: repeat(2, minmax(0, 1fr));

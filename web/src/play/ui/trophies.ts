@@ -15,6 +15,8 @@ import { levelOf } from '../../game/economy';
 import { bottleOn, world } from '../chain';
 import { getSave } from '../state';
 import { ago, pearl, qualityTag, rarityTag } from './fmt';
+import { button } from '../../ui/button';
+import { badge } from '../../ui/badge';
 
 let confirming: string | null = null;
 
@@ -42,7 +44,7 @@ export function renderSpecials(rerender: () => void): HTMLElement[] {
       'p',
       { class: 'muted small' },
       'Special fish are extremely rare. Each one opens a new water for good and carries a passive bonus. One bonus can be active at a time, and it works only while you hold a specimen. ',
-      h('span', { class: 'badge', text: CHAIN ? 'Every fish is an NFT' : 'Local collectibles · not NFTs yet' }),
+      badge(CHAIN ? 'Every fish is an NFT' : 'Local collectibles · not NFTs yet'),
     ),
   ];
   for (const sp of SPECIALS) {
@@ -61,7 +63,7 @@ export function renderSpecials(rerender: () => void): HTMLElement[] {
         h(
           'div',
           { class: 'trophy-body' },
-          h('div', { class: 'trophy-head' }, h('h3', { text: found ? sp.name : '???' }), rarityTag(species.rarity), active ? h('span', { class: 'badge badge-on', text: 'Bonus active' }) : null),
+          h('div', { class: 'trophy-head' }, h('h3', { text: found ? sp.name : '???' }), rarityTag(species.rarity), active ? badge('Bonus active', { tone: 'ok' }) : null),
           h('p', { class: 'muted small', text: found ? sp.lore : `Lives in ${homes.map((l) => l.name).join(', ')}.${reachable.length ? '' : ' You cannot reach those waters yet.'}` }),
           h('p', { class: 'small' }, h('span', { class: 'muted', text: 'Unlocks: ' }), `${target.name} `, h('span', { class: isUnlocked(s, target) ? 'ok' : 'muted', text: isUnlocked(s, target) ? '· unlocked for good' : '· locked' })),
           h('p', { class: 'small' }, h('span', { class: 'muted', text: 'Bonus: ' }), found ? sp.bonus.label : '???'),
@@ -72,8 +74,8 @@ export function renderSpecials(rerender: () => void): HTMLElement[] {
                 held.length === 0
                   ? h('span', { class: 'muted small', text: 'No specimen in hand: the bonus is off, the unlock stays.' })
                   : active
-                    ? h('button', { class: 'btn btn-ghost btn-sm', text: 'Turn bonus off', onclick: () => void ops.setActiveSpecial(null) })
-                    : h('button', { class: 'btn btn-primary btn-sm', text: s.activeSpecial ? 'Use this bonus instead' : 'Use bonus', onclick: () => void ops.setActiveSpecial(sp.id) }),
+                    ? button({ text: 'Turn bonus off', variant: 'ghost', size: 'sm', onclick: () => void ops.setActiveSpecial(null) })
+                    : button({ text: s.activeSpecial ? 'Use this bonus instead' : 'Use bonus', variant: 'primary', size: 'sm', onclick: () => void ops.setActiveSpecial(sp.id) }),
               )
             : null,
           held.length
@@ -89,22 +91,13 @@ export function renderSpecials(rerender: () => void): HTMLElement[] {
                     h('span', { class: 'muted small', text: `${LOCATIONS[f.locationId].name} · ${ago(f.caughtAt)}` }),
                     f.isFavorite ? h('span', { class: 'saved-mark', text: 'In Trophy Room' }) : null,
                     h('div', { class: 'spacer' }),
-                    h('button', {
-                      class: `btn btn-sm btn-ghost save-btn${f.isFavorite ? ' on' : ''}`,
-                      text: f.isFavorite ? '★ Saved' : '☆ Save',
-                      title: f.isFavorite ? 'In your Trophy Room, protected from selling. Tap to remove it from your favorites' : 'Save it to your Trophy Room: no Sell button will take it. The bonus and the unlock are not affected',
-                      attrs: { type: 'button', 'aria-pressed': String(f.isFavorite) },
-                      onclick: () => {
+                    button({ text: f.isFavorite ? '★ Saved' : '☆ Save', variant: 'ghost', size: 'sm', pressed: f.isFavorite, title: f.isFavorite ? 'In your Trophy Room, protected from selling. Tap to remove it from your favorites' : 'Save it to your Trophy Room: no Sell button will take it. The bonus and the unlock are not affected', class: `save-btn${f.isFavorite ? ' on' : ''}`, onclick: () => {
                         confirming = null;
                         ops.toggleFavorite(f.id);
-                      },
-                    }),
+                      } }),
                     f.isFavorite
                       ? h('span', { class: 'muted small', text: 'not for sale' })
-                      : h('button', {
-                          class: `btn btn-sm${confirming === f.id ? ' btn-danger' : ' btn-ghost'}`,
-                          text: confirming === f.id ? (held.length === 1 ? 'Confirm: bonus will turn off' : 'Confirm sale') : `Sell · ${pearl(saleValue(f, Date.now()))}`,
-                          onclick: () => {
+                      : button({ text: confirming === f.id ? (held.length === 1 ? 'Confirm: bonus will turn off' : 'Confirm sale') : `Sell · ${pearl(saleValue(f, Date.now()))}`, variant: confirming === f.id ? 'danger' : 'ghost', size: 'sm', onclick: () => {
                             if (confirming !== f.id) {
                               confirming = f.id;
                               rerender();
@@ -113,8 +106,7 @@ export function renderSpecials(rerender: () => void): HTMLElement[] {
                             confirming = null;
                             rerender();
                             void ops.sellFish([f.id]).then((earned) => earned !== undefined && toast(`Sold ${sp.name} for ${pearl(earned)} PEARL`, 'ok'));
-                          },
-                        }),
+                          } }),
                   ),
                 ),
               )
@@ -132,7 +124,7 @@ export function renderSpecials(rerender: () => void): HTMLElement[] {
       h(
         'div',
         { class: 'trophy-body' },
-        h('div', { class: 'trophy-head' }, h('h3', { text: 'Sealed bottle' }), h('span', { class: 'badge badge-blend', text: `${bottle.amount.toLocaleString('en-US')} BLEND` }), s.blendWins > 0 ? h('span', { class: 'badge badge-on', text: 'Found' }) : null),
+        h('div', { class: 'trophy-head' }, h('h3', { text: 'Sealed bottle' }), badge(`${bottle.amount.toLocaleString('en-US')} BLEND`, { tone: 'blend' }), s.blendWins > 0 ? badge('Found', { tone: 'ok' }) : null),
         h('p', { class: 'muted small', text: `Once in a great while the thing on your hook is not a fish but a bottle with ${bottle.amount.toLocaleString('en-US')} BLEND tokens. It can bite in any water once you are level ${bottle.minLevel}, and you still have to reel it in.` }),
         h('p', { class: 'small' }, h('span', { class: 'muted', text: 'Found: ' }), `${s.blendWins}/${bottle.maxWins}`, h('span', { class: 'muted', text: ' · ' }), bottleStatus(s.blendWins, levelOf(s.xp), bottle)),
         h('p', { class: 'muted small', text: CHAIN ? `The game contract pays the bottle straight to your wallet out of its pool${world.bottle ? `: ${world.bottle.left} ${world.bottle.left === 1 ? 'bottle' : 'bottles'} left` : ''}${world.bottle?.dailyMax ? `, at most ${world.bottle.dailyMax} found a day by all players` : ''}.` : 'Local game: the balance is stored in this browser.' }),

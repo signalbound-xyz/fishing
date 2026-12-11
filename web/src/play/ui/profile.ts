@@ -36,6 +36,10 @@ import { rarityTag } from './fmt';
 import { personalHead, personalSig, personalSkeleton } from './myRoom';
 import { catchDate } from './trophyRoom';
 import { weekDetails, weekSig, weekSummary } from './weekLog';
+import { button, linkButton, textButton, textLink } from '../../ui/button';
+import { foldHead } from '../../ui/fold';
+import { textInput } from '../../ui/field';
+import { emptyNote } from '../../ui/panel';
 
 type SectionId = 'waters' | 'species' | 'progress' | 'week';
 /** The sections that are unfolded. All start folded: the page opens as a summary. */
@@ -123,8 +127,8 @@ function personalBest(s: Save): HTMLElement {
       'section',
       { class: 'card pf-card pf-best none', attrs: { 'aria-label': 'Personal best' } },
       h('h3', { text: 'Personal best' }),
-      h('p', { class: 'empty', text: 'No catches yet. Your biggest fish will be framed here.' }),
-      h('a', { class: 'btn btn-sm btn-primary', text: 'Go fishing', attrs: { href: '#/' } }),
+      emptyNote('No catches yet. Your biggest fish will be framed here.'),
+      linkButton({ href: '#/', text: 'Go fishing', size: 'sm', variant: 'primary' }),
     );
   }
   const sp = SPECIES[o.speciesId];
@@ -200,18 +204,11 @@ function fold(id: SectionId, title: string, summary: string, body: () => (HTMLEl
     h(
       'h3',
       { class: 'pf-fold-h' },
-      h(
-        'button',
-        {
-          class: 'pf-fold-head',
-          attrs: { type: 'button', id: `pf-fold-${id}`, 'aria-expanded': String(isOpen), 'aria-controls': bodyId },
-          onclick: () => {
+      foldHead({ open: isOpen, id: `pf-fold-${id}`, controls: bodyId, class: 'pf-fold-head', ontoggle: () => {
             if (!openSections.delete(id)) openSections.add(id);
             syncWants();
             emit();
-          },
-        },
-        h('span', { class: 'dd-caret', attrs: { 'aria-hidden': 'true' } }),
+          } },
         h('span', { class: 'pf-fold-title', text: title }),
         h('span', { class: 'pf-fold-sum', text: summary }),
       ),
@@ -278,22 +275,15 @@ function waterRow(s: Save, w: WaterStats, m: LocationMastery, c: CareerView): HT
   return h(
     'article',
     { class: `pf-water${isOpen ? ' open' : ''}${w.catches === 0 && w.casts === 0 ? ' idle' : ''}` },
-    h(
-      'button',
-      {
-        class: 'pf-water-head',
-        attrs: { type: 'button', id: `${id}-head`, 'aria-expanded': String(isOpen), 'aria-controls': id },
-        onclick: () => {
+    foldHead({ open: isOpen, id: `${id}-head`, controls: id, caret: 'end', class: 'pf-water-head', ontoggle: () => {
           if (isOpen) openWaters.delete(loc.id);
           else openWaters.add(loc.id);
           emit();
-        },
-      },
+        } },
       h('span', { class: 'pf-water-name' }, locked ? icon('lock', 'Locked') : null, loc.name),
       segBar(w.catches, most, 24, 'pf-bar'),
       h('span', { class: 'pf-water-n', text: `${num(w.catches)} fish` }),
       h('span', { class: 'pf-water-r muted', text: w.casts ? `${num(w.casts)} ${castWord(w.casts)} · ${fmtRate(w.rate)}` : 'no casts' }),
-      h('span', { class: 'pf-caret', text: isOpen ? '−' : '+', attrs: { 'aria-hidden': 'true' } }),
     ),
     isOpen
       ? h(
@@ -354,11 +344,16 @@ function bySpecies(s: Save, l: Lifetime): (HTMLElement | null)[] {
     }
     none.classList.toggle('hidden', shown > 0 || rows.length === 0);
   };
-  const search = h('input', {
+  const search = textInput({
+    label: 'Find a species',
+    kind: 'search',
+    size: 'sm',
+    id: 'pf-species-search',
+    value: speciesQuery,
+    placeholder: 'Find a species',
     class: 'pf-search',
-    attrs: { type: 'search', id: 'pf-species-search', placeholder: 'Find a species', 'aria-label': 'Find a species', value: speciesQuery },
-    oninput: (e: Event) => {
-      speciesQuery = (e.target as HTMLInputElement).value;
+    oninput: (v) => {
+      speciesQuery = v;
       filter();
     },
   });
@@ -378,7 +373,7 @@ function bySpecies(s: Save, l: Lifetime): (HTMLElement | null)[] {
       ),
     ),
     list.length === 0
-      ? h('p', { class: 'empty', text: 'No species discovered yet. Each one you land gets its row here, with your best weight.' })
+      ? emptyNote('No species discovered yet. Each one you land gets its row here, with your best weight.')
       : h(
           'div',
           { class: 'pf-by-species' },
@@ -402,7 +397,7 @@ function progressDetails(s: Save, l: Lifetime, mastery: LocationMastery[]): (HTM
     .sort((a, b) => b.have / b.goal - a.have / a.goal)
     .slice(0, 3);
   const trophies = trophiesOf(s).length;
-  const link = (id: string, text: string, tab: string): HTMLElement => h('button', { class: 'pf-link', text, attrs: { type: 'button', id: `pf-link-${id}` }, onclick: goTab(tab) });
+  const link = (id: string, text: string, tab: string): HTMLElement => textButton({ text, inline: true, id: `pf-link-${id}`, onclick: goTab(tab) });
   const fact = (k: string, ...v: (Node | string | null)[]): HTMLElement => h('div', { class: 'pf-fact' }, h('dt', { text: k }), h('dd', null, ...v));
   return [
     h(
@@ -411,7 +406,7 @@ function progressDetails(s: Save, l: Lifetime, mastery: LocationMastery[]): (HTM
       fact('Experience', `${num(l.xp)} XP in all · ${num(l.levelNeeds - l.levelXp)} to level ${l.level + 1}`),
       fact('Water mastery', `${sum.title}. `, link('mastery', 'Each water in the Collection →', 'species')),
       fact('Collections complete', `${collections.filter((a) => a.done).length}/${collections.length} waters. `, link('collections', 'Species →', 'species')),
-      fact('Saved trophies', `${num(trophies)} in your keepnet now. `, h('a', { class: 'pf-link', text: 'My Trophy Room →', attrs: { href: '#/room', id: 'pf-link-room' } })),
+      fact('Saved trophies', `${num(trophies)} in your keepnet now. `, textLink({ href: '#/room', text: 'My Trophy Room →', inline: true, id: 'pf-link-room' })),
     ),
     waiting.length
       ? h('div', { class: 'pf-note', attrs: { role: 'status' } }, h('b', { text: `${waiting.length} ${waiting.length === 1 ? 'reward is' : 'rewards are'} ready to claim.` }), h('span', { class: 'small' }, link('claim', 'Claim in Achievements →', 'achievements')))
@@ -441,7 +436,7 @@ function render(): HTMLElement[] {
         { class: 'card pf-card pf-empty' },
         h('p', { text: 'Sign in to see your fishing career.' }),
         h('p', { class: 'muted small', text: 'Your catches, records and progress are kept by the game contract, so they follow your account to any device.' }),
-        h('button', { class: 'btn btn-wallet', text: 'Connect with Fluent', attrs: { type: 'button' }, onclick: openFluentConnect }),
+        button({ text: 'Connect with Fluent', class: 'btn-wallet', onclick: openFluentConnect }),
       ),
     ];
   }
@@ -457,7 +452,7 @@ function render(): HTMLElement[] {
         { class: 'card pf-card pf-empty', attrs: { role: 'status' } },
         h('p', { text: 'Your stats could not be read from the chain.' }),
         h('p', { class: 'muted small', text: 'Nothing is shown rather than numbers that might be wrong. Your progress is kept by the game contract and is not affected.' }),
-        h('button', { class: 'btn btn-primary', text: 'Try again', attrs: { type: 'button', id: 'pf-retry' }, onclick: () => void refresh() }),
+        button({ text: 'Try again', variant: 'primary', id: 'pf-retry', onclick: () => void refresh() }),
       ),
     ];
   }

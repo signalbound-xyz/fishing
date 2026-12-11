@@ -15,10 +15,10 @@ import { dailyView, takeCompletions, type DailyView } from '../daily';
 import { rewardView, type RewardPanel, type RewardView } from '../dailyReward';
 import { CHAIN, ops } from '../ops';
 import { getSave, rev } from '../state';
-import { duration } from './fmt';
+import { duration, difficultyTag } from './fmt';
 import { confetti } from './levelup';
-
-const TIER_NAME = { easy: 'Easy', medium: 'Medium', hard: 'Hard' } as const;
+import { button } from '../../ui/button';
+import { badge } from '../../ui/badge';
 
 /** Busy while a cast is out: the water cannot be changed then. Set by the pond, which this module must not import. */
 let busy: () => boolean = () => false;
@@ -51,12 +51,12 @@ function card(c: DailyChallenge, p: Progress, fresh: boolean): HTMLElement {
   return h(
     'article',
     { class: `daily-card tier-${c.tier}${p.done ? ' done' : ''}${fresh ? ' just-done' : ''}`, attrs: { 'data-id': c.id } },
-    h('div', { class: 'daily-top' }, h('span', { class: `daily-tier tier-${c.tier}`, text: TIER_NAME[c.tier] }), h('div', { class: 'spacer' }), p.done ? h('span', { class: 'daily-stamp', text: 'Done' }) : null),
+    h('div', { class: 'daily-top' }, difficultyTag(c.tier), h('div', { class: 'spacer' }), p.done ? h('span', { class: 'daily-stamp', text: 'Done' }) : null),
     h('div', { class: 'daily-goal', text: describeGoal(g) }),
     hint ? h('div', { class: 'muted small', text: hint }) : null,
     h('div', { class: 'daily-progress' }, segBar(p.have, p.need, g.kind === 'weight' ? 10 : Math.min(10, p.need), 'daily-bar'), h('span', { class: 'daily-count', text: progressLabel(g, p) })),
     canGo
-      ? h('button', { class: 'btn btn-sm btn-ghost daily-go', text: `Fish in ${LOCATIONS[c.at].name}`, attrs: { type: 'button' }, onclick: () => void ops.setLocation(c.at) })
+      ? button({ text: `Fish in ${LOCATIONS[c.at].name}`, variant: 'ghost', size: 'sm', class: 'daily-go', onclick: () => void ops.setLocation(c.at) })
       : !p.done && here && ('loc' in g && g.loc !== undefined)
         ? h('span', { class: 'muted small', text: 'You are fishing here' })
         : null,
@@ -101,15 +101,8 @@ function rewardPanel(r: RewardView, p: RewardPanel): HTMLElement | null {
   const full = p.status === 'full' && !p.pending;
   const until = `Claim before 00:00 UTC on ${dayName(p.day + 2)} · ${duration(p.endsIn * 1000)} left`;
   const action = claimed
-    ? h('span', { class: 'badge badge-on daily-reward-done', text: 'Reward claimed' })
-    : h('button', {
-        class: `btn btn-primary${p.pending ? ' busy' : ''}`,
-        text: p.pending ? 'Claiming…' : `Claim +${r.amount} Energy`,
-        title: p.pending ? (CHAIN ? 'Waiting for the transaction' : undefined) : full ? `Spend ${p.spend} energy first: the bar has no room for all ${r.amount}` : undefined,
-        disabled: p.pending || full,
-        attrs: p.pending ? { type: 'button', 'aria-busy': 'true' } : { type: 'button' },
-        onclick: () => claim(p, r.amount),
-      });
+    ? badge('Reward claimed', { tone: 'ok', class: 'daily-reward-done' })
+    : button({ text: p.pending ? 'Claiming…' : `Claim +${r.amount} Energy`, variant: 'primary', busy: p.pending, disabled: p.pending || full, title: p.pending ? (CHAIN ? 'Waiting for the transaction' : undefined) : full ? `Spend ${p.spend} energy first: the bar has no room for all ${r.amount}` : undefined, onclick: () => claim(p, r.amount) });
   return h(
     'section',
     { class: `daily-reward ${claimed ? 'claimed' : full ? 'full' : 'ready'}`, attrs: { 'data-day': String(p.day), 'aria-label': mine ? 'Today’s reward' : 'Yesterday’s reward' } },
@@ -145,7 +138,7 @@ function render(): HTMLElement[] {
     { class: 'toolbar' },
     h('span', { class: 'muted', text: 'Three challenges a day' }),
     h('div', { class: 'spacer' }),
-    h('span', { class: 'badge', title: 'The day turns at 00:00 UTC', text: `New in ${duration(v.resetIn * 1000)}` }),
+    badge(`New in ${duration(v.resetIn * 1000)}`, { title: 'The day turns at 00:00 UTC' }),
   );
   if (v.status === 'guest') {
     return [
@@ -155,7 +148,7 @@ function render(): HTMLElement[] {
         { class: 'daily-empty' },
         h('p', { text: 'Sign in to get today’s three challenges.' }),
         h('p', { class: 'muted small', text: 'They are drawn for your account from the waters you have opened, and counted from your catches on chain.' }),
-        h('button', { class: 'btn btn-wallet', text: 'Connect with Fluent', attrs: { type: 'button' }, onclick: openFluentConnect }),
+        button({ text: 'Connect with Fluent', class: 'btn-wallet', onclick: openFluentConnect }),
       ),
     ];
   }

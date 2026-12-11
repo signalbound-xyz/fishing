@@ -19,6 +19,9 @@ import { getSave, rev } from '../play/state';
 import { h, icon, mount, setTip, sigOf } from '../ui/dom';
 import { LURES, RODS, lureById, rodById, type Effects, type TackleItem } from './catalog';
 import { lureSprite, rodSprite } from './sprites';
+import { button } from '../ui/button';
+import { badge, rarityTone } from '../ui/badge';
+import { textInput } from '../ui/field';
 
 /** What the loadout card previews: starts as the equipped tackle at the current location. */
 const view: { rod: string | null; lure: string | null | undefined; spot: number | null } = { rod: null, lure: undefined, spot: null };
@@ -66,7 +69,7 @@ function spotLine(item: TackleItem): HTMLElement | null {
     h(
       'span',
       { class: 'tk-chips' },
-      s.spots.map((i) => h('span', { class: 'tk-chip', text: LOCATIONS[i].name })),
+      s.spots.map((i) => badge(LOCATIONS[i].name, { small: true })),
     ),
   );
 }
@@ -98,7 +101,7 @@ function run(key: string, op: () => Promise<unknown>): void {
   });
 }
 
-interface ButtonOpts {
+interface ShopButtonOpts {
   primary?: boolean;
   title?: string;
   disabled?: boolean;
@@ -107,19 +110,12 @@ interface ButtonOpts {
   busy?: string;
 }
 
-function button(text: string, onclick: (() => void) | null, opts: ButtonOpts = {}): HTMLElement {
+function shopButton(text: string, onclick: (() => void) | null, opts: ShopButtonOpts = {}): HTMLElement {
   const mine = pending !== null && pending === opts.key;
-  return h('button', {
-    class: `btn btn-sm${opts.primary ? ' btn-primary' : ''}${mine ? ' busy' : ''}`,
-    text: mine ? opts.busy ?? text : text,
-    title: mine ? 'Waiting for the transaction' : pending ? 'Another action is on its way' : opts.title,
-    disabled: pending !== null || (opts.disabled ?? !onclick),
-    attrs: mine ? { 'aria-busy': 'true' } : undefined,
-    onclick: (e) => {
+  return button({ text: mine ? opts.busy ?? text : text, variant: opts.primary ? 'primary' : 'default', size: 'sm', busy: mine, disabled: pending !== null || (opts.disabled ?? !onclick), title: mine ? 'Waiting for the transaction' : pending ? 'Another action is on its way' : opts.title, onclick: (e) => {
       e.stopPropagation();
       onclick?.();
-    },
-  });
+    } });
 }
 
 /** On the contracts the tackle belongs to an account: with nobody signed in the shop is a showcase. */
@@ -128,15 +124,15 @@ const isGuest = (): boolean => CHAIN && !state.wallet;
 function actions(item: TackleItem, shop: boolean): HTMLElement[] {
   // whose tackle it is is not known yet: neither "sign in to buy" nor a price the player may already have paid
   if (playerWaits()) return item.price ? [blankBtn('Sign in to buy')] : [];
-  if (isGuest()) return item.price ? [button('Sign in to buy', openFluentConnect, { title: 'Connect with Fluent to buy and equip tackle' })] : [];
-  if (!shop) return [button('Soon', null, { title: 'Not onchain yet: rod types and lures need a contract update' })];
+  if (isGuest()) return item.price ? [shopButton('Sign in to buy', openFluentConnect, { title: 'Connect with Fluent to buy and equip tackle' })] : [];
+  if (!shop) return [shopButton('Soon', null, { title: 'Not onchain yet: rod types and lures need a contract update' })];
   const s = getSave();
   const short = s.pearl < item.price;
   const shortTitle = short ? `You need ${pearl(Math.ceil(item.price - s.pearl))} more PEARL` : undefined;
   const key = (what: string): string => `${what}:${item.kind}:${item.id}`;
   if (item.kind === 'rod') {
     if (!s.rods[item.id]) {
-      return [button(`Buy · ${pearl(item.price)}`, () => ((view.rod = item.id), run(key('buy'), () => ops.buyRod(item.id))), { primary: true, disabled: short, title: shortTitle, key: key('buy'), busy: 'Buying…' })];
+      return [shopButton(`Buy · ${pearl(item.price)}`, () => ((view.rod = item.id), run(key('buy'), () => ops.buyRod(item.id))), { primary: true, disabled: short, title: shortTitle, key: key('buy'), busy: 'Buying…' })];
     }
     const repair = rodRepairPrice(s, item.id);
     const own = s.rods[item.id];
@@ -145,21 +141,21 @@ function actions(item: TackleItem, shop: boolean): HTMLElement[] {
         ? `Not enough PEARL: the repair costs ${pearl(repair)}, you have ${pearl(Math.floor(s.pearl))}. Sell fish to earn ${pearl(Math.ceil(repair - s.pearl))} more.`
         : `Restores durability from ${own.durability} to ${item.wear}`;
     return [
-      repair > 0 ? button(`Repair · ${pearl(repair)}`, () => run(key('repair'), () => ops.repairRod(item.id)), { disabled: s.pearl < repair, title: repairTitle, key: key('repair'), busy: 'Repairing…' }) : null,
+      repair > 0 ? shopButton(`Repair · ${pearl(repair)}`, () => run(key('repair'), () => ops.repairRod(item.id)), { disabled: s.pearl < repair, title: repairTitle, key: key('repair'), busy: 'Repairing…' }) : null,
       s.equipped.rod === item.id
-        ? button('Equipped', null, { title: 'You are fishing with this rod' })
-        : button('Equip', () => ((view.rod = item.id), run(key('equip'), () => ops.equipRod(item.id))), { primary: true, key: key('equip'), busy: 'Equipping…' }),
+        ? shopButton('Equipped', null, { title: 'You are fishing with this rod' })
+        : shopButton('Equip', () => ((view.rod = item.id), run(key('equip'), () => ops.equipRod(item.id))), { primary: true, key: key('equip'), busy: 'Equipping…' }),
     ].filter((x): x is HTMLElement => !!x);
   }
   const own = s.lures[item.id];
   if (!own) {
-    return [button(`Buy · ${pearl(item.price)}`, () => ((view.lure = item.id), run(key('buy'), () => ops.buyLure(item.id))), { primary: true, disabled: short, title: shortTitle, key: key('buy'), busy: 'Buying…' })];
+    return [shopButton(`Buy · ${pearl(item.price)}`, () => ((view.lure = item.id), run(key('buy'), () => ops.buyLure(item.id))), { primary: true, disabled: short, title: shortTitle, key: key('buy'), busy: 'Buying…' })];
   }
   return [
-    button(`+${item.wear} casts · ${pearl(item.price)}`, () => run(key('buy'), () => ops.buyLure(item.id)), { disabled: short, title: shortTitle ?? 'Adds casts to the lure you already carry', key: key('buy'), busy: 'Buying…' }),
+    shopButton(`+${item.wear} casts · ${pearl(item.price)}`, () => run(key('buy'), () => ops.buyLure(item.id)), { disabled: short, title: shortTitle ?? 'Adds casts to the lure you already carry', key: key('buy'), busy: 'Buying…' }),
     s.equipped.lure === item.id
-      ? button('Take off', () => ((view.lure = null), run(key('off'), () => ops.equipLure(null))), { key: key('off'), busy: 'Taking off…' })
-      : button('Equip', () => ((view.lure = item.id), run(key('equip'), () => ops.equipLure(item.id))), { primary: true, key: key('equip'), busy: 'Equipping…' }),
+      ? shopButton('Take off', () => ((view.lure = null), run(key('off'), () => ops.equipLure(null))), { key: key('off'), busy: 'Taking off…' })
+      : shopButton('Equip', () => ((view.lure = item.id), run(key('equip'), () => ops.equipLure(item.id))), { primary: true, key: key('equip'), busy: 'Equipping…' }),
   ];
 }
 
@@ -187,7 +183,7 @@ function card(item: TackleItem, selected: boolean, onPick: (() => void) | null, 
       h(
         'div',
         { class: 'tk-head' },
-        h('span', { class: 'tk-tags' }, h('span', { class: `rarity ${RARITY_CLASS[item.tier]}`, text: RARITY_NAMES[item.tier] }), equipped ? h('span', { class: 'badge badge-on', text: 'Equipped' }) : shop && owned ? h('span', { class: 'badge', text: 'Owned' }) : null),
+        h('span', { class: 'tk-tags' }, badge(RARITY_NAMES[item.tier], { tone: rarityTone(item.tier), class: 'rarity' }), equipped ? badge('Equipped', { tone: 'ok' }) : shop && owned ? badge('Owned') : null),
         h('h4', { class: 'tk-name', text: item.name }),
         h('p', { class: 'tk-blurb', text: item.blurb }),
       ),
@@ -255,7 +251,7 @@ function loadoutCard(rod: TackleItem, lure: TackleItem | null, spot: number, sho
       'div',
       { class: 'dex-head' },
       h('h3', { text: 'Loadout' }),
-      previewing ? h('span', { class: 'badge', text: 'Preview · compared with your equipped tackle' }) : null,
+      previewing ? badge('Preview · compared with your equipped tackle') : null,
     ),
     h(
       'div',
@@ -272,7 +268,7 @@ function loadoutCard(rod: TackleItem, lure: TackleItem | null, spot: number, sho
           h('strong', { text: rod.name }),
           h('span', { class: 'muted', text: lure ? lure.name : 'No lure' }),
           special ? h('span', { class: 'muted small', text: `+ ${special.name}: ${special.bonus.label}` }) : null,
-          previewing ? h('button', { class: 'btn btn-ghost btn-sm', text: 'Back to equipped', onclick: () => ((view.rod = null), (view.lure = undefined), rerender()) }) : null,
+          previewing ? button({ text: 'Back to equipped', variant: 'ghost', size: 'sm', onclick: () => ((view.rod = null), (view.lure = undefined), rerender()) }) : null,
         ),
       ),
       h(
@@ -324,7 +320,7 @@ function signInCard(): HTMLElement {
       h('h3', { text: 'Sign in to shop' }),
       h('p', { class: 'muted', text: 'Your PEARL, rods and lures belong to your account. Until you connect, the rods and lures below are open to browse.' }),
     ),
-    h('button', { class: 'btn btn-primary btn-wallet', attrs: { type: 'button' }, onclick: openFluentConnect }, icon('bobber'), 'Connect with Fluent'),
+    button({ variant: 'primary', class: 'btn-wallet', onclick: openFluentConnect }, icon('bobber'), 'Connect with Fluent'),
   );
 }
 
@@ -356,7 +352,7 @@ function walletCard(rerender: () => void): HTMLElement {
   const amount = (): number => Number(blendInput.replace(',', '.')) || 0;
   const fmt = (n: number): string => n.toLocaleString('en-US', { maximumFractionDigits: 4 });
   const out = h('span', { class: 'xc-out' });
-  const buy = h('button', { class: 'btn btn-primary xc-buy' });
+  const buy = button({ variant: 'primary', class: 'xc-buy' });
   const sync = (): void => {
     const a = amount();
     out.textContent = `${fmt(a * rate)} PEARL`;
@@ -366,11 +362,15 @@ function walletCard(rerender: () => void): HTMLElement {
     buy.classList.toggle('busy', buyingPearl);
     setTip(buy, signedOut ? 'Connect with Fluent first' : a > balance ? 'You do not have that much BLEND' : a <= 0 ? 'Enter how much BLEND to spend' : '');
   };
-  const input = h('input', {
-    class: 'num xc-input',
-    attrs: { type: 'text', inputmode: 'decimal', placeholder: '0', value: blendInput, 'aria-label': 'BLEND to spend' },
-    oninput: (e) => {
-      blendInput = (e.target as HTMLInputElement).value;
+  const input = textInput({
+    label: 'BLEND to spend',
+    kind: 'number',
+    size: 'lg',
+    value: blendInput,
+    placeholder: '0',
+    class: 'xc-input',
+    oninput: (v) => {
+      blendInput = v;
       sync();
     },
   });
@@ -394,7 +394,7 @@ function walletCard(rerender: () => void): HTMLElement {
     h(
       'div',
       { class: 'xc-trade' },
-      h('div', { class: 'xc-head' }, h('h3', { text: 'Need more? Buy PEARL with BLEND' }), h('span', { class: 'badge xc-rate', text: `1 BLEND = ${fmt(rate)} PEARL` }),
+      h('div', { class: 'xc-head' }, h('h3', { text: 'Need more? Buy PEARL with BLEND' }), badge(`1 BLEND = ${fmt(rate)} PEARL`, { tone: 'pearl', class: 'xc-rate' }),
         h('button', { class: 'hint-mark', text: '!', title: oneWay, attrs: { type: 'button', 'aria-label': 'About this exchange', 'data-tip-tap': '' } }),
       ),
       h(
@@ -409,16 +409,11 @@ function walletCard(rerender: () => void): HTMLElement {
             { class: 'xc-pay' },
             input,
             h('span', { class: 'blend xc-unit', text: 'BLEND' }),
-            h('button', {
-              class: 'btn btn-ghost btn-sm',
-              text: 'Max',
-              disabled: balance <= 0,
-              onclick: () => {
+            button({ text: 'Max', variant: 'ghost', size: 'sm', disabled: balance <= 0, onclick: () => {
                 blendInput = String(balance);
                 input.value = blendInput;
                 sync();
-              },
-            }),
+              } }),
           ),
         ),
         h('span', { class: 'xc-arrow', text: '→', attrs: { 'aria-hidden': 'true' } }),
@@ -459,7 +454,7 @@ export function initTackle(host: HTMLElement, shop = false): () => void {
           'p',
           { class: 'muted' },
           'Rods and lures with different strengths. A rod makes the fight easier, a lure brings more bites; both can pull rarer and heavier fish. Lures are reusable and wear out over their casts. ',
-          shop ? null : h('span', { class: 'badge tk-badge', text: 'Preview · not onchain yet' }),
+          shop ? null : badge('Preview · not onchain yet', { tone: 'warn', class: 'tk-badge' }),
         ),
       ),
       // the PEARL in hand and the way to get more: first, and apart from the loadout's numbers
