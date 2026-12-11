@@ -1319,6 +1319,123 @@ function coachCard(step: CoachStep): HTMLElement {
   );
 }
 
+/**
+ * The waters to choose from, and what is known about the chosen one. A locked water can be looked at: the scene
+ * shows it behind a lock (`peekLocation`).
+ */
+export function locationPicker(tip: CoachStep | null = null): HTMLElement {
+  const s = getSave();
+  const busy = pondBusy();
+  return h(
+    'section',
+    { class: 'picker' },
+    h('h3', { text: 'Location' }),
+    tip === 'water' ? coachCard(tip) : null,
+    h(
+      'div',
+      { class: 'spots' },
+      LOCATIONS.map((loc) => {
+        const open = canEnter(s, loc);
+        return h(
+          'button',
+          {
+            class: `spot ${s.location === loc.id ? 'sel' : ''} ${open ? '' : 'locked'} ${viewLoc === loc.id && !open ? 'peek' : ''}`,
+            disabled: busy,
+            title: open ? loc.blurb : unlockText(loc.unlock, s),
+            onclick: () => {
+              viewLoc = loc.id;
+              if (open) ops.setLocation(loc.id);
+              emit();
+            },
+          },
+          h('span', { class: 'spot-name', text: loc.name }),
+          h('span', { class: 'spot-meta' }, open ? null : icon('lock', 'Locked'), open ? null : 'locked', open ? icon('bolt', 'Energy') : null, open ? String(loc.energyCost) : null),
+        );
+      }),
+    ),
+    locationInfo(viewLoc ?? s.location),
+  );
+}
+
+/** The rod and the lure on the line, and what they add up to at the chosen water. */
+export function tacklePicker(tip: CoachStep | null = null): HTMLElement {
+  const s = getSave();
+  const busy = pondBusy();
+  const rod = rodById(s.equipped.rod)!;
+  const lure = lureById(s.equipped.lure);
+  const own = s.rods[rod.id];
+  const broken = rodBroken(s, rod.id);
+  const repair = rodRepairPrice(s, rod.id);
+  const rodSel = dropdown({
+    label: 'Rod',
+    value: rod.id,
+    disabled: busy,
+    options: Object.keys(s.rods).map((id) => {
+      const r = rodById(id);
+      return { value: id, label: r?.name ?? id, hint: r && r.wear > 0 ? `${s.rods[id].durability}/${r.wear}` : undefined };
+    }),
+    onPick: (v) => void ops.equipRod(v),
+  });
+  const lureSel = dropdown({
+    label: 'Lure',
+    value: s.equipped.lure ?? '',
+    disabled: busy,
+    options: [{ value: '', label: 'No lure' }, ...Object.keys(s.lures).map((id) => ({ value: id, label: lureById(id)?.name ?? id, hint: `${s.lures[id].casts} casts` }))],
+    onPick: (v) => void ops.equipLure(v || null),
+  });
+  const t = currentTotals(s);
+  const tile = (k: string, v: string, d: string, title: string): HTMLElement => h('div', { class: 'tk-big', title }, h('span', { class: 'k', text: k }), h('span', { class: 'v', text: v }), h('span', { class: 'd', text: d }));
+  return h(
+    'section',
+    { class: 'picker' },
+    h('div', { class: 'picker-head' }, h('h3', { text: 'Tackle' }), textLink({ href: '#/tackle', text: 'Tackle shop →' })),
+    tip === 'tackle' ? coachCard(tip) : null,
+    h(
+      'div',
+      { class: 'gear' },
+      h(
+        'div',
+        { class: `gear-slot${broken ? ' broken' : ''}` },
+        h('div', { class: 'tk-well sm' }, rodSprite(rod.id, rod.name, 2)),
+        h(
+          'div',
+          { class: 'gear-body' },
+          rodSel,
+          rod.wear > 0 ? segBar(own.durability, rod.wear, 8, 'dur') : null,
+          h('span', { class: broken ? 'warn small' : 'muted small', text: rod.wear > 0 ? `durability ${own.durability}/${rod.wear}` : 'never wears out' }),
+          repair > 0
+            ? button({ text: `Repair · ${pearl(repair)}`, size: 'sm', disabled: busy || s.pearl < repair, title: s.pearl < repair
+                    ? `Not enough PEARL: the repair costs ${pearl(repair)}, you have ${pearl(Math.floor(s.pearl))}. Sell fish to earn ${pearl(Math.ceil(repair - s.pearl))} more.`
+                    : busy
+                      ? 'Finish this cast first'
+                      : `Restores durability from ${own.durability} to ${rod.wear}`, onclick: () => void ops.repairRod(rod.id) })
+            : null,
+        ),
+      ),
+      h(
+        'div',
+        { class: 'gear-slot' },
+        h('div', { class: 'tk-well sm' }, lure ? lureSprite(lure.id, lure.name, 3) : h('span', { class: 'muted small', text: 'none' })),
+        h(
+          'div',
+          { class: 'gear-body' },
+          lureSel,
+          lure ? segBar(s.lures[lure.id].casts, Math.max(lure.wear, s.lures[lure.id].casts), 8, 'dur') : null,
+          h('span', { class: 'muted small', text: lure ? `${s.lures[lure.id].casts} casts left` : Object.keys(s.lures).length ? 'no lure on the line' : 'buy lures in the tackle shop' }),
+        ),
+      ),
+    ),
+    h(
+      'div',
+      { class: 'tk-lo-out bonus-row' },
+      tile('Bite chance', `${t.biteChance}%`, t.lure.catch ? `lure ${signed(t.lure.catch)}` : 'from the lure', 'How often a fish bites. Raised by the lure’s catch.'),
+      tile('Green zone', `${Math.round(greenWidth(t.zone) * 100)}%`, t.rod.catch ? `rod ${signed(t.rod.catch)}` : 'from the rod', 'Width of the safe green band on the line-tension gauge while reeling. Raised by the rod’s catch.'),
+      tile('Rare odds', t.total.rarity ? `+${t.total.rarity}` : '—', 'weighting, not %', 'Relative weighting of rarer species: rod + lure + active special fish.'),
+      tile('Fish weight', t.total.weight ? `+${t.total.weight}%` : '—', 'and sell price', 'Heavier fish sell for more and score higher.'),
+    ),
+  );
+}
+
 function renderControlsView(): HTMLElement[] {
   const s = getSave();
   const now = Date.now();
@@ -1392,114 +1509,7 @@ function renderControlsView(): HTMLElement[] {
     );
   }
 
-  out.push(
-    h(
-      'section',
-      { class: 'picker' },
-      h('h3', { text: 'Location' }),
-      tip === 'water' ? coachCard(tip) : null,
-      h(
-        'div',
-        { class: 'spots' },
-        LOCATIONS.map((loc) => {
-          const open = canEnter(s, loc);
-          return h(
-            'button',
-            {
-              class: `spot ${s.location === loc.id ? 'sel' : ''} ${open ? '' : 'locked'} ${viewLoc === loc.id && !open ? 'peek' : ''}`,
-              disabled: busy,
-              title: open ? loc.blurb : unlockText(loc.unlock, s),
-              onclick: () => {
-                viewLoc = loc.id;
-                if (open) ops.setLocation(loc.id);
-                emit();
-              },
-            },
-            h('span', { class: 'spot-name', text: loc.name }),
-            h('span', { class: 'spot-meta' }, open ? null : icon('lock', 'Locked'), open ? null : 'locked', open ? icon('bolt', 'Energy') : null, open ? String(loc.energyCost) : null),
-          );
-        }),
-      ),
-      locationInfo(viewLoc ?? s.location),
-    ),
-  );
-
-  // tackle
-  const rod = rodById(s.equipped.rod)!;
-  const lure = lureById(s.equipped.lure);
-  const own = s.rods[rod.id];
-  const broken = rodBroken(s, rod.id);
-  const repair = rodRepairPrice(s, rod.id);
-  const rodSel = dropdown({
-    label: 'Rod',
-    value: rod.id,
-    disabled: busy,
-    options: Object.keys(s.rods).map((id) => {
-      const r = rodById(id);
-      return { value: id, label: r?.name ?? id, hint: r && r.wear > 0 ? `${s.rods[id].durability}/${r.wear}` : undefined };
-    }),
-    onPick: (v) => void ops.equipRod(v),
-  });
-  const lureSel = dropdown({
-    label: 'Lure',
-    value: s.equipped.lure ?? '',
-    disabled: busy,
-    options: [{ value: '', label: 'No lure' }, ...Object.keys(s.lures).map((id) => ({ value: id, label: lureById(id)?.name ?? id, hint: `${s.lures[id].casts} casts` }))],
-    onPick: (v) => void ops.equipLure(v || null),
-  });
-  const t = currentTotals(s);
-  const tile = (k: string, v: string, d: string, title: string): HTMLElement => h('div', { class: 'tk-big', title }, h('span', { class: 'k', text: k }), h('span', { class: 'v', text: v }), h('span', { class: 'd', text: d }));
-  out.push(
-    h(
-      'section',
-      { class: 'picker' },
-      h('div', { class: 'picker-head' }, h('h3', { text: 'Tackle' }), textLink({ href: '#/tackle', text: 'Tackle shop →' })),
-      tip === 'tackle' ? coachCard(tip) : null,
-      h(
-        'div',
-        { class: 'gear' },
-        h(
-          'div',
-          { class: `gear-slot${broken ? ' broken' : ''}` },
-          h('div', { class: 'tk-well sm' }, rodSprite(rod.id, rod.name, 2)),
-          h(
-            'div',
-            { class: 'gear-body' },
-            rodSel,
-            rod.wear > 0 ? segBar(own.durability, rod.wear, 8, 'dur') : null,
-            h('span', { class: broken ? 'warn small' : 'muted small', text: rod.wear > 0 ? `durability ${own.durability}/${rod.wear}` : 'never wears out' }),
-            repair > 0
-              ? button({ text: `Repair · ${pearl(repair)}`, size: 'sm', disabled: busy || s.pearl < repair, title: s.pearl < repair
-                      ? `Not enough PEARL: the repair costs ${pearl(repair)}, you have ${pearl(Math.floor(s.pearl))}. Sell fish to earn ${pearl(Math.ceil(repair - s.pearl))} more.`
-                      : busy
-                        ? 'Finish this cast first'
-                        : `Restores durability from ${own.durability} to ${rod.wear}`, onclick: () => void ops.repairRod(rod.id) })
-              : null,
-          ),
-        ),
-        h(
-          'div',
-          { class: 'gear-slot' },
-          h('div', { class: 'tk-well sm' }, lure ? lureSprite(lure.id, lure.name, 3) : h('span', { class: 'muted small', text: 'none' })),
-          h(
-            'div',
-            { class: 'gear-body' },
-            lureSel,
-            lure ? segBar(s.lures[lure.id].casts, Math.max(lure.wear, s.lures[lure.id].casts), 8, 'dur') : null,
-            h('span', { class: 'muted small', text: lure ? `${s.lures[lure.id].casts} casts left` : Object.keys(s.lures).length ? 'no lure on the line' : 'buy lures in the tackle shop' }),
-          ),
-        ),
-      ),
-      h(
-        'div',
-        { class: 'tk-lo-out bonus-row' },
-        tile('Bite chance', `${t.biteChance}%`, t.lure.catch ? `lure ${signed(t.lure.catch)}` : 'from the lure', 'How often a fish bites. Raised by the lure’s catch.'),
-        tile('Green zone', `${Math.round(greenWidth(t.zone) * 100)}%`, t.rod.catch ? `rod ${signed(t.rod.catch)}` : 'from the rod', 'Width of the safe green band on the line-tension gauge while reeling. Raised by the rod’s catch.'),
-        tile('Rare odds', t.total.rarity ? `+${t.total.rarity}` : '—', 'weighting, not %', 'Relative weighting of rarer species: rod + lure + active special fish.'),
-        tile('Fish weight', t.total.weight ? `+${t.total.weight}%` : '—', 'and sell price', 'Heavier fish sell for more and score higher.'),
-      ),
-    ),
-  );
+  out.push(locationPicker(tip), tacklePicker(tip));
 
   return out;
 }
@@ -1509,12 +1519,22 @@ export function tickPond(): void {
   emit();
 }
 
-// On the dev server: `fishingCard(i, { best: true })` shows the catch card of the i-th fish in the keepnet without
-// a cast, to look at what the card offers (save it, hang it, sell it).
-if (import.meta.env.DEV) {
-  (window as unknown as { fishingCard?: unknown }).fishingCard = (i = 0, o: { best?: boolean; record?: boolean; first?: boolean } = {}): void => {
-    const s = getSave();
-    const fish = s.fish[i];
-    if (fish) showCatch({ save: s, fish, newSpecies: false, newBest: !!o.best, newOverallRecord: !!o.record, levelUp: null, unlocked: [], countedThisWeek: false, first: !!o.first, xp: o.first ? 10 : 0, achieved: [], ...(o.first ? { newSpecies: true } : {}) });
-  };
+/**
+ * Shows the catch card of the i-th fish in the keepnet without a cast, to look at what the card offers (save it,
+ * hang it, sell it): for the catalogue of the interface (Storybook) and, on the dev server, the console
+ * (`fishingCard(i, { best: true })`). The game itself never calls it.
+ */
+export function previewCatch(i = 0, o: { best?: boolean; record?: boolean; first?: boolean; level?: number; fight?: string } = {}): void {
+  const s = getSave();
+  const fish = s.fish[i];
+  if (fish) showCatch({ save: s, fish, newSpecies: !!o.first, newBest: !!o.best, newOverallRecord: !!o.record, levelUp: o.level ?? null, unlocked: [], countedThisWeek: !o.first, first: !!o.first, xp: o.first ? 10 : 0, achieved: [] }, o.fight ?? null);
 }
+/** The card of a cast that ended with nothing, in the same place: for the catalogue of the interface. */
+export function previewMiss(title = 'Nothing is biting', text = 'The float never moved. A lure with catch brings more bites.'): void {
+  showMessage(title, text, 600_000);
+}
+/** Takes such a card off the water again. */
+export function previewNothing(): void {
+  if (overlayEl) hideOverlay();
+}
+if (import.meta.env.DEV) (window as unknown as { fishingCard?: unknown }).fishingCard = previewCatch;

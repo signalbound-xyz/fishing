@@ -32,12 +32,15 @@ export const HUNT_SCOPE = huntScope(CHAIN_ID, hunt.address);
 export type { HuntAttempt, HuntSeason };
 
 /**
- * A preview of the page with made-up seasons, on a development server only: `?huntDemo=monday` (or `upcoming`,
- * `early`, `midweek`, `friday`, `finalizing`, `over`). Nothing is read from the hunt contract and nothing is sent
- * to it. The production build has no such switch.
+ * A preview of the page with made-up seasons: on a development server `?huntDemo=monday` (or `upcoming`, `early`,
+ * `midweek`, `friday`, `finalizing`, `over`), and in the catalogue of the interface (Storybook), which picks its
+ * scene with `previewHunt`. Nothing is read from the hunt contract and nothing is sent to it. The production build
+ * of the game has no such switch.
  */
-const DEMO: string | null = import.meta.env.DEV && typeof location !== 'undefined' ? new URLSearchParams(location.search).get('huntDemo') : null;
-export const HUNT_DEMO = !!DEMO;
+const DEMO_ALLOWED: boolean = import.meta.env.DEV || import.meta.env.VITE_HUNT_DEMO === '1';
+let DEMO: string | null = DEMO_ALLOWED && typeof location !== 'undefined' ? new URLSearchParams(location.search).get('huntDemo') : null;
+/** The seasons on screen are made up (see above). */
+export const huntDemo = (): boolean => !!DEMO;
 
 const beaconAbi = parseAbi([
   'function scheme() view returns (string)',
@@ -787,6 +790,17 @@ export function myWaiting(): PendingAttempt[] {
 }
 
 let started: string | null = null;
+/**
+ * The catalogue of the interface: puts the made-up seasons of `scene` on screen, as the signed-in account sees
+ * them. Does nothing where the preview is not allowed.
+ */
+export async function previewHunt(scene: string): Promise<void> {
+  if (!DEMO_ALLOWED) return;
+  DEMO = scene;
+  started = state.wallet?.address.toLowerCase() ?? '';
+  await loadHunts();
+}
+
 /**
  * Called on every render: once per connected account it reads the seasons, picks the remembered casts of that
  * account up again and looks on the chain for ones it does not know.

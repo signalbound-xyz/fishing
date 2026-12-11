@@ -13,6 +13,8 @@ interface ImportMetaEnv {
   readonly VITE_FLUENT_APP_ID?: string;
   /** Fluent Connect login client (client-…) issued by Fluent. */
   readonly VITE_FLUENT_PRIVY_CLIENT_ID?: string;
+  /** `1` allows the made-up Season Hunt preview outside a development server: set by the catalogue of the interface (Storybook) only. */
+  readonly VITE_HUNT_DEMO?: string;
 }
 
 interface ImportMeta {

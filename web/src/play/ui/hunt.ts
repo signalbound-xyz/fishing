@@ -30,7 +30,7 @@ import { emit, state } from '../../store';
 import { LURES, RODS } from '../../tackle/catalog';
 import { h, mount, shortAddr, sigOf } from '../../ui/dom';
 import { fishArt } from '../fishSprite';
-import { HUNT_DEMO, HUNT_DEPLOYED, activeHunt, armHunt, earlier, earlierOps, huntBlocker, huntCastFor, huntNow, huntOps, hunts, isFinal, loadHunts, myChance, myHits, myOnTheLine, myWaiting, needsTicket, showMoreHunts, statusNow, syncHunt, tackleOf, ticketBlocker, ticketText, weekNow, weeksNow, type EarlierHunt, type HuntSeason, type PendingAttempt } from '../hunt';
+import { HUNT_DEPLOYED, huntDemo, activeHunt, armHunt, earlier, earlierOps, huntBlocker, huntCastFor, huntNow, huntOps, hunts, isFinal, loadHunts, myChance, myHits, myOnTheLine, myWaiting, needsTicket, showMoreHunts, statusNow, syncHunt, tackleOf, ticketBlocker, ticketText, weekNow, weeksNow, type EarlierHunt, type HuntSeason, type PendingAttempt } from '../hunt';
 import { CHAIN, ops, refresh } from '../ops';
 import { getSave, rev } from '../state';
 import { rarityTag, difficultyTag } from './fmt';
@@ -43,6 +43,8 @@ type Week = WeekView<HuntSeason>;
 type Hunt = WeekHunt<HuntSeason>;
 
 const visible = (): boolean => location.hash === '#/hunt';
+/** The hunt is shown: it is deployed and the game runs on the contracts, or its made-up preview is on (play/hunt.ts). */
+const live = (): boolean => HUNT_DEPLOYED && (CHAIN || huntDemo());
 const blend = (n: number): string => n.toLocaleString('en-US', { maximumFractionDigits: 2 });
 const fishName = (s: HuntSeason): string => SPECIES[s.speciesId]?.name ?? `Fish #${s.speciesId}`;
 const waterName = (id: number): string => LOCATIONS[id]?.name ?? `Water ${id}`;
@@ -162,7 +164,7 @@ const who = (player: string): string => (state.wallet?.address.toLowerCase() ===
 // ------------------------------------------------------------------ the page
 
 export function initHunt(root: HTMLElement): () => void {
-  if (!CHAIN || !HUNT_DEPLOYED) {
+  if (!live()) {
     root.append(
       h(
         'div',
@@ -226,7 +228,7 @@ export function initHunt(root: HTMLElement): () => void {
 let ticks = 0;
 /** Once a second: the countdowns, a status that the clock moved on, and a fresh read every 15 seconds. */
 export function tickHunt(): void {
-  if (!CHAIN || !HUNT_DEPLOYED) return;
+  if (!live()) return;
   paintClocks();
   ticks++;
   const open = visible() && document.visibilityState === 'visible';
@@ -256,7 +258,7 @@ function mainView(): HTMLElement[] {
   const hunt = shownHunt(w);
   const s = hunt?.season ?? null;
   return [
-    HUNT_DEMO ? h('p', { class: 'hunt-note warn', text: 'Preview with made-up seasons: nothing here is read from the contract, and nothing is sent to it.' }) : null,
+    huntDemo() ? h('p', { class: 'hunt-note warn', text: 'Preview with made-up seasons: nothing here is read from the contract, and nothing is sent to it.' }) : null,
     page === 'stale' ? h('p', { class: 'hunt-note warn', attrs: { role: 'status' }, text: 'Could not refresh from the network just now. This is what was read last; trying again…' }) : null,
     ...claimNotes(weeks, hunt),
     weekHeader(w),
@@ -1006,7 +1008,7 @@ function earlierSection(): HTMLElement | null {
 
 /** What the pond's controls depend on of the hunt, for their render signature. */
 export function huntStripSig(): unknown {
-  if (!CHAIN || !HUNT_DEPLOYED) return null;
+  if (!live()) return null;
   const s = activeHunt();
   return [hunts.rev, s?.id, s ? statusNow(s) : null, hunts.armed, myWaiting().length, myHits().length, myOnTheLine().length, s?.hasTicket, hunts.busy, hunts.landingRule];
 }
@@ -1019,7 +1021,7 @@ export const huntCastArmed = (): HuntSeason | null => (CHAIN && HUNT_DEPLOYED ? 
  * ordinary casts and seasonal ones, it says what a cast here is worth, and what became of the last one.
  */
 export function huntStrip(busy: boolean): HTMLElement | null {
-  if (!CHAIN || !HUNT_DEPLOYED || !state.wallet) return null;
+  if (!live() || !state.wallet) return null;
   syncHunt();
   const s = activeHunt();
   if (!s) return null;

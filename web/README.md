@@ -166,7 +166,7 @@ nothing in the browser decides a catch, a balance or an unlock; the only client-
 | `pnpm dev`       | `sync` + Vite dev server on port 5180                                                         |
 | `pnpm build`     | `sync` + type check (`tsc`) + production build into `dist/`                                   |
 | `pnpm typecheck` | type check only (the game, the stories and `.storybook/`)                                     |
-| `pnpm storybook` | the catalogue of the interface kit on port 6006 (see "The interface kit")                     |
+| `pnpm storybook` | the catalogue of the interface on port 6006: the kit and the game's blocks and pages (see "The interface kit") |
 | `pnpm build-storybook` | the same catalogue as static files in `storybook-static/` (not committed, not deployed) |
 | `pnpm test`      | unit tests (the rules and the client), then the check that the API bundles are up to date     |
 | `pnpm sim`       | balance simulation (100k casts per loadout), writes `BALANCE.md`                              |
@@ -279,6 +279,42 @@ returns a DOM node) loads the same style sheets in the same order as `src/main.t
 the rest (`pnpm typecheck`) and are not part of the game's build. Installing or updating it can move the `vite`
 package inside `node_modules`: restart a dev server that was running during `pnpm install`, or its page stays
 blank.
+
+### The game in the catalogue
+
+Beside the kit, the catalogue shows the game's own blocks and pages (the **Game** section of the sidebar):
+
+| Section | What is in it | Stories |
+| --- | --- | --- |
+| Pond | the whole page; the water with its controls (it is the real one: Cast, Hook! and the reel fight work); a first visit with its tips; a cast that is not possible; the location picker and the tackle picker alone; the catch card and the "nothing bites" card | `play/ui/pond.stories.ts` |
+| Pond panels | the keepnet, the daily challenges, the three sections of the collection, full and empty | `play/ui/side.stories.ts` |
+| Pages | tackle shop, leaderboard, Trophy Room, My Stats, the front page, each under the header | `play/ui/pages.stories.ts` |
+| Season Hunt | the page at seven moments of a made-up week, from before it opens to after it is over | `play/ui/hunt.stories.ts` |
+| Header | the header for a regular angler, a newcomer, with no energy, and a new level | `play/ui/header.stories.ts` |
+| Parts | every fish, the tags of a catch, mastery badges, rods and lures, framed trophies, the week's table, the bottle's reveal | `play/ui/parts.stories.ts` |
+
+How it is put together:
+
+- **The local game, on a made-up save.** The catalogue has its own environment, `CATALOGUE_ENV` in
+  `.storybook/main.ts` (`VITE_GAME_MODE=local`): no contracts, no sign-in, no network. The same file takes back
+  every `VITE_` value Storybook read from the game's own env files and tells Vite to read none, so the Fluent
+  Connect ids of `.env.local` never reach the catalogue or a built copy of it. The players are in `.storybook/fixtures.ts` (`newcomer`, `regular`, `spent`),
+  made cast by cast with the game's own rules, so every number on screen is one the game can produce.
+- **Each block is set up once.** The pages are written to be set up once per visit (`initPond`, `initKeepnet`, …)
+  and to follow one shared state. `.storybook/game.ts` does the same: a block is set up the first time a story asks
+  for it, and `enter(storyId, { save, at, signedIn, hunt })` puts the state of the story in place: the save, the
+  address the page thinks it is at (`#/ranks`), the signed-in account, the made-up Season Hunt week.
+- **A part of a page that is a plain function** of the state (`locationPicker()`, `tacklePicker()`, `weekDetails()`)
+  is shown with `live(() => part())`: drawn again when the state changes, and only then.
+- **What the game exports for the catalogue alone:** `previewCatch`, `previewMiss`, `previewNothing`
+  (`play/ui/pond.ts`: a card over the water without a cast) and `previewHunt(scene)` (`play/hunt.ts`: the made-up
+  weeks of `game/fixtures/weekDemo.ts`; allowed on a dev server and where `VITE_HUNT_DEMO=1`, which only the
+  catalogue sets). None of them is in the game's production build.
+- Not in the catalogue: a public room of another angler and the legacy tournaments (both are read from the chain
+  only), and the Fluent Connect dialogs.
+
+A new story of a page: add its `init…` to `.storybook/game.ts` (`pageOf`), then
+`render: (_, ctx) => { enter(ctx.id, { at: '#/…' }); return screen(header(), thePage()); }`.
 
 ## The header
 
@@ -558,7 +594,7 @@ src/styles/*.css       the rest, in load order: tokens (the four palettes, befor
 src/game/hud.ts, accountMenu.ts  the header's numbers as text, and the account menu as data (pure)
 src/ui/                the interface kit: one builder per control (button, badge, field, tabs, fold, dropdown, modal, confirm, toast, panel, skeleton), each with its stories; see "The interface kit"
 src/styles/kit.css     the look of every control of the kit, in one sheet
-.storybook/            the catalogue of the kit: its config, the time-of-day switch, the layout of its pages
+.storybook/            the catalogue: its config and environment (main.ts: the local game), the time-of-day switch, the layout of its pages, the game's blocks set up for stories (game.ts) and the made-up players (fixtures.ts)
 src/ui/popover.ts      the header's menus on the page; popoverRules.ts is the part of them that needs no page
 src/telemetry/         telemetry format, recorder and summary: pure, no DOM
 src/server/            the daily reward verifier: the check (dailyReward.ts), the chain reads (chain.ts), HTTP (http.ts)

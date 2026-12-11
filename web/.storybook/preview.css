@@ -79,3 +79,58 @@
 .sb-fold-wide .fold-caret {
   margin-left: auto;
 }
+
+/* ---- the game's own blocks and pages (.storybook/game.ts) ---- */
+/* a part of a page drawn by a plain function: the wrapper takes no place of its own */
+.sb-live {
+  display: contents;
+}
+/* a whole screen: the header over a page */
+.sb-screen {
+  min-height: 100vh;
+}
+/* the left column of the pond alone, as wide as it is beside the right one on a desktop */
+.layout.sb-one {
+  grid-template-columns: minmax(0, 820px);
+  justify-content: center;
+}
+/* a block of the pond's controls alone, on their card */
+.sb-block {
+  max-width: 820px;
+  margin: 20px auto;
+}
+/* a panel of the pond's right column alone */
+.sb-side {
+  max-width: 600px;
+  margin: 20px auto;
+}
+/* a grid of small things with a name under each: fish, rods, badges */
+.sb-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 14px;
+}
+.sb-tile {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 12px 8px;
+  text-align: center;
+}
+.sb-tile .nft-img {
+  width: 96px;
+  height: 96px;
+}
+.sb-tile-name {
+  font-weight: 600;
+}
+.sb-frames {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 16px;
+}
+/* the water with nothing in it: something for a card over the water to stand on */
+.sb-water {
+  max-width: 820px;
+  margin: 20px auto;
+}

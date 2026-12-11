@@ -18,10 +18,14 @@ import '../src/styles/header.css';
 import '../src/styles/onboarding.css';
 import '../src/styles/responsive.css';
 import './preview.css';
+import { onTimeChange, setTimeSetting, type TimeOfDay } from '../src/daytime';
+import { emit } from '../src/store';
 import { initTooltips } from '../src/ui/tooltip';
 
 // hints on hover and focus, as in the game
 initTooltips();
+// the light changed: whatever is drawn by the game's state is drawn again (the water, the pages), as in src/main.ts
+onTimeChange(emit);
 
 const preview: Preview = {
   parameters: {
@@ -29,7 +33,16 @@ const preview: Preview = {
     // the page's colour is the theme's (`--bg`): the time of day in the toolbar changes it
     backgrounds: { disable: true },
     controls: { expanded: true },
-    options: { storySort: { order: ['Kit', ['Overview', 'Colours', 'Type', 'Button', 'Badge', 'Fields', 'Tabs', 'Segmented', 'Dropdown', 'Fold', 'Modal', 'Toast', 'Hint', 'Panels', 'Skeleton', 'Icons']] } },
+    options: {
+      storySort: {
+        order: [
+          'Kit',
+          ['Overview', 'Colours', 'Type', 'Button', 'Badge', 'Fields', 'Tabs', 'Segmented', 'Dropdown', 'Fold', 'Modal', 'Toast', 'Hint', 'Panels', 'Skeleton', 'Icons'],
+          'Game',
+          ['Pond', 'Pond panels', 'Pages', 'Season Hunt', 'Header', 'Parts'],
+        ],
+      },
+    },
   },
   globalTypes: {
     time: {
@@ -50,7 +63,8 @@ const preview: Preview = {
   initialGlobals: { time: 'night' },
   decorators: [
     (story, context) => {
-      document.documentElement.dataset.time = String(context.globals.time ?? 'night');
+      // through the game's own switch (src/daytime.ts), so that the water follows the toolbar as well as the theme
+      setTimeSetting(String(context.globals.time ?? 'night') as TimeOfDay);
       return story();
     },
   ],
